@@ -1,0 +1,282 @@
+{
+  "schema": 1,
+  "target": "win-x64/net472",
+  "packages": [
+    {
+      "id": "Microsoft.Net.Compilers.Toolset",
+      "version": "4.14.0",
+      "role": "compiler",
+      "archive_sha256": "941A9CF3EA618D88D01A3DD6B1A45A06BCF07716A9F81CE4031CAA3EDD24A845",
+      "archive_sha512": "h5GExC3fx0fm0qHw8rQ6y5c0uk6cCiAsorLl9Hq/9VlotEvsv/oW60RNo8HOYApv66kNqJq4Bg/TkSAsgQAwbQ==",
+      "registration_url": "https://api.nuget.org/v3/registration5-gz-semver2/microsoft.net.compilers.toolset/4.14.0.json",
+      "package_url": "https://api.nuget.org/v3-flatcontainer/microsoft.net.compilers.toolset/4.14.0/microsoft.net.compilers.toolset.4.14.0.nupkg",
+      "embedded_nuget_signature": true,
+      "license": "MIT",
+      "repository": {
+        "url": "https://github.com/dotnet/roslyn",
+        "commit": "8edf7bcd4f1594c3d68a6a567469f41dbd33dd1b"
+      },
+      "notice_entries": [
+        "ThirdPartyNotices.rtf"
+      ]
+    },
+    {
+      "id": "Microsoft.NETFramework.ReferenceAssemblies.net472",
+      "version": "1.0.3",
+      "role": "framework-reference",
+      "archive_sha256": "FFA0A5570A39F911399164D0581FFDDEF99B5E3DFBAA5F220E5CE22969BCF57C",
+      "archive_sha512": "PvZKpFbtsxtJBi6hJyzt/iaK71qGdu9mNVpJT43+i1Wp23ym57YVuQI+BEnO/99K2pxPMEgYtz62n7yZFEgi2A==",
+      "registration_url": "https://api.nuget.org/v3/registration5-gz-semver2/microsoft.netframework.referenceassemblies.net472/1.0.3.json",
+      "package_url": "https://api.nuget.org/v3-flatcontainer/microsoft.netframework.referenceassemblies.net472/1.0.3/microsoft.netframework.referenceassemblies.net472.1.0.3.nupkg",
+      "embedded_nuget_signature": true,
+      "license": "https://github.com/Microsoft/dotnet/blob/master/LICENSE",
+      "repository": {}
+    },
+    {
+      "id": "LibreHardwareMonitorLib",
+      "version": "0.9.6",
+      "role": "runtime",
+      "archive_sha256": "60DB5E0D9135F4658B385CAE139D3B9EAEAC0A8E867D322D20B5DBE4C4039197",
+      "archive_sha512": "nwn6J4tEuiQUcBZgxtWHByKSPE6kx9VfQFx36La0TfezjOXJTfljdQjt1jMFWGcNBLX0OHl8rz/owGPNTqJPFA==",
+      "registration_url": "https://api.nuget.org/v3/registration5-gz-semver2/librehardwaremonitorlib/0.9.6.json",
+      "package_url": "https://api.nuget.org/v3-flatcontainer/librehardwaremonitorlib/0.9.6/librehardwaremonitorlib.0.9.6.nupkg",
+      "embedded_nuget_signature": true,
+      "license": "MPL-2.0",
+      "repository": {
+        "url": "https://github.com/LibreHardwareMonitor/LibreHardwareMonitor",
+        "commit": "3d331e3370efb858411f19511373eff65a218701"
+      },
+      "runtime_asset": "runtimes/win-x64/lib/net472/LibreHardwareMonitorLib.dll",
+      "runtime_sha256": "6EBC194316536BA61AF5BE24508AD9FCBB2ECC685E716C12E787C79530F66BF0",
+      "runtime_size": 1203200
+    },
+    {
+      "id": "DiskInfoToolkit",
+      "version": "1.1.2",
+      "role": "runtime",
+      "archive_sha256": "A997F0B3701E20B2AB9296E07EE4F74F877E75015277FB6BD314ADE1E2C4DB13",
+      "archive_sha512": "TjNBPEtiC7gTs/kK7HsypZbroqJ4fBOmEKAW+XeOTUhGKb/ZYX0ct7jExEVQV/NgWKM8pltg3tWaYOruCR6Mig==",
+      "registration_url": "https://api.nuget.org/v3/registration5-gz-semver2/diskinfotoolkit/1.1.2.json",
+      "package_url": "https://api.nuget.org/v3-flatcontainer/diskinfotoolkit/1.1.2/diskinfotoolkit.1.1.2.nupkg",
+      "embedded_nuget_signature": true,
+      "license": "MPL-2.0",
+      "repository": {
+        "url": "https://github.com/Blacktempel/DiskInfoToolkit",
+        "commit": "25319eae5781e75bcf141e844ceab2afe94d40ea"
+      },
+      "runtime_asset": "lib/net472/DiskInfoToolkit.dll",
+      "runtime_sha256": "1ACBF51B3C10C51C986CF43021680D34A2E38D9A5BA652BCFA9A1B5F7FC09800",
+      "runtime_size": 903680
+    },
+    {
+      "id": "BlackSharp.Core",
+      "version": "1.0.7",
+      "role": "runtime",
+      "archive_sha256": "4F713FE18EE7C85A7C49F28309ADAA815714333326AA81FD4D4A81619ECAA0AB",
+      "archive_sha512": "t5Uaq3W6g33q+Pmmjp/zjCU/4v+aUMfOdkdtE56tsfruxEw18+F/1n04TSe0AjMbIln30tT4g5uSx1igGjMXXg==",
+      "registration_url": "https://api.nuget.org/v3/registration5-gz-semver2/blacksharp.core/1.0.7.json",
+      "package_url": "https://api.nuget.org/v3-flatcontainer/blacksharp.core/1.0.7/blacksharp.core.1.0.7.nupkg",
+      "embedded_nuget_signature": true,
+      "license": "MPL-2.0",
+      "repository": {
+        "url": "https://github.com/Blacktempel/BlackSharp",
+        "commit": "c70b735c6cec123ee8a046ac4a0bc6c606f52cf0"
+      },
+      "runtime_asset": "lib/net472/BlackSharp.Core.dll",
+      "runtime_sha256": "CAFB93AFCC8D8A367E21F619673D05C06887D8964867FED1371F02DED1CD3E23",
+      "runtime_size": 32768
+    },
+    {
+      "id": "HidSharp",
+      "version": "2.6.4",
+      "role": "runtime",
+      "archive_sha256": "CF55D4B4D7B42DC1D8496B7B592BA00D1ECD48A70BC07BD8DABD3E9976D108E7",
+      "archive_sha512": "5si0iNM5FZSHfodV9xRnIuywTlGXEnSbdOeeVLlwwPHoOXEc1iDuHkVXgA7zVzhVF5K7rpn3zDvoeQcOPj+KZw==",
+      "registration_url": "https://api.nuget.org/v3/registration5-gz-semver2/hidsharp/2.6.4.json",
+      "package_url": "https://api.nuget.org/v3-flatcontainer/hidsharp/2.6.4/hidsharp.2.6.4.nupkg",
+      "embedded_nuget_signature": true,
+      "license": "Apache-2.0",
+      "repository": {},
+      "runtime_asset": "lib/net35/HidSharp.dll",
+      "runtime_sha256": "D86690EFDE30EA9179F669320F39148853793B743A98B531AFEAF30598E22F54",
+      "runtime_size": 262792,
+      "notice_entries": [
+        "LICENSE.txt"
+      ]
+    },
+    {
+      "id": "RAMSPDToolkit-NDD",
+      "version": "1.4.2",
+      "role": "runtime",
+      "archive_sha256": "57C893824A68C71538055F242586616D4205A671C300897C21B2A6F88270CE64",
+      "archive_sha512": "RpHI3sMSBIRO8DVMVXyHSLdj4MWB+rD5rrOjMtjoevkZFdG0KlEOjHZGMwV/dNDLq05j4Y4KLjDe+XjBiyIBlw==",
+      "registration_url": "https://api.nuget.org/v3/registration5-gz-semver2/ramspdtoolkit-ndd/1.4.2.json",
+      "package_url": "https://api.nuget.org/v3-flatcontainer/ramspdtoolkit-ndd/1.4.2/ramspdtoolkit-ndd.1.4.2.nupkg",
+      "embedded_nuget_signature": true,
+      "license": "MPL-2.0",
+      "repository": {
+        "url": "https://github.com/Blacktempel/RAMSPDToolkit",
+        "commit": "3b47b960e0830fef344624ad5e389675d5f0a1ce"
+      },
+      "runtime_asset": "lib/net472/RAMSPDToolkit-NDD.dll",
+      "runtime_sha256": "B6882354C7C8EC186617E421507743DBFAE09C5C1FC24CEF76A1D0C0C26651DE",
+      "runtime_size": 233472
+    },
+    {
+      "id": "System.Memory",
+      "version": "4.6.3",
+      "role": "runtime",
+      "archive_sha256": "26078AEB758C9AE985E8BF851F973026061DA6A5EB4837204D0C2D2204C72955",
+      "archive_sha512": "NXcNYlWoXe5cz9sb8Huo6x2dCZVYkhwKtgE00n/MoI8V4ZI/7/t+EI5bOhQFlZfFjjqM8+U6prjU/aARt7H/tA==",
+      "registration_url": "https://api.nuget.org/v3/registration5-gz-semver2/system.memory/4.6.3.json",
+      "package_url": "https://api.nuget.org/v3-flatcontainer/system.memory/4.6.3/system.memory.4.6.3.nupkg",
+      "embedded_nuget_signature": true,
+      "license": "MIT",
+      "repository": {
+        "url": "https://github.com/dotnet/maintenance-packages",
+        "commit": "f62ca0009b038cab4725a720f386623a969d73ad"
+      },
+      "runtime_asset": "lib/net462/System.Memory.dll",
+      "runtime_sha256": "D5E8E4866F9CFA66F7765660F84B210198893E55335487AFE5EBDA342C0E913D",
+      "runtime_size": 145200
+    },
+    {
+      "id": "System.Buffers",
+      "version": "4.6.1",
+      "role": "runtime",
+      "archive_sha256": "B00451E91D016FBEC091AD1E361F3A7015E1D91D4047F7E48A74455B2A673D79",
+      "archive_sha512": "qve/dFwECwehSWlZmpkrrlIeATCvo/Hw2koyMrUVcDBy5gXAQrnwX8pHEoqgj8DgkrWuWW1DrQbFqoMbo+Fvrg==",
+      "registration_url": "https://api.nuget.org/v3/registration5-gz-semver2/system.buffers/4.6.1.json",
+      "package_url": "https://api.nuget.org/v3-flatcontainer/system.buffers/4.6.1/system.buffers.4.6.1.nupkg",
+      "embedded_nuget_signature": true,
+      "license": "MIT",
+      "repository": {
+        "url": "https://github.com/dotnet/maintenance-packages",
+        "commit": "6b84308c9ad012f53240d72c1d716d7e42546483"
+      },
+      "runtime_asset": "lib/net462/System.Buffers.dll",
+      "runtime_sha256": "2D78D770C9CB997199154AE8C018B9F1D1EFBC86729F7264DDE6DBAD2A12CAC3",
+      "runtime_size": 23816
+    },
+    {
+      "id": "System.Numerics.Vectors",
+      "version": "4.6.1",
+      "role": "runtime",
+      "archive_sha256": "2BC500A86DCB02F2032D6D877F9E2D6E9E4A79080E57239B4198679D4031F2C7",
+      "archive_sha512": "/rkvpUeUPlCY/2qYVQKiUsj5IKaXZcy2+SQAGAfemAdyEF5AgIgYOFNSTMWDXo09JWFX9HB+wV1yCyi2Mwi3TA==",
+      "registration_url": "https://api.nuget.org/v3/registration5-gz-semver2/system.numerics.vectors/4.6.1.json",
+      "package_url": "https://api.nuget.org/v3-flatcontainer/system.numerics.vectors/4.6.1/system.numerics.vectors.4.6.1.nupkg",
+      "embedded_nuget_signature": true,
+      "license": "MIT",
+      "repository": {
+        "url": "https://github.com/dotnet/maintenance-packages",
+        "commit": "6b84308c9ad012f53240d72c1d716d7e42546483"
+      },
+      "runtime_asset": "lib/net462/System.Numerics.Vectors.dll",
+      "runtime_sha256": "20C2FA81B8C70D651099D762954F285FD4F942E63B2D7217C145DAB8D4B2F4C9",
+      "runtime_size": 110344
+    },
+    {
+      "id": "System.Runtime.CompilerServices.Unsafe",
+      "version": "6.1.2",
+      "role": "runtime",
+      "archive_sha256": "5F6A7F53AF3465F92BEB6DA873EBE0E496206C313313B98BADEE4355A6B25937",
+      "archive_sha512": "t2aXWJZBkAkRrTOnw31OBELKEVSDD5YvC3O5dXaHFsR66/nRTKm1y3Iq6NwFI5u5IlKrWYfdan66V+GKKkY8hQ==",
+      "registration_url": "https://api.nuget.org/v3/registration5-gz-semver2/system.runtime.compilerservices.unsafe/6.1.2.json",
+      "package_url": "https://api.nuget.org/v3-flatcontainer/system.runtime.compilerservices.unsafe/6.1.2/system.runtime.compilerservices.unsafe.6.1.2.nupkg",
+      "embedded_nuget_signature": true,
+      "license": "MIT",
+      "repository": {
+        "url": "https://github.com/dotnet/maintenance-packages",
+        "commit": "f62ca0009b038cab4725a720f386623a969d73ad"
+      },
+      "runtime_asset": "lib/net462/System.Runtime.CompilerServices.Unsafe.dll",
+      "runtime_sha256": "08CBD7278B66F1E68425A82D4B97181A4130D93E3DD91831407ABA7212CCDACF",
+      "runtime_size": 19256
+    },
+    {
+      "id": "System.Threading.AccessControl",
+      "version": "10.0.3",
+      "role": "runtime",
+      "archive_sha256": "9F4F28238E13C6CC47B789A4A1D5647997747594DFCFD45C1526F9B671CDE073",
+      "archive_sha512": "5XbRMPdcfSzmcwUHOnQyl0LSG+SHfqm0JO0woVFprV8KOLrk8xZVTpOyxGFg21baQx1jxjxV9zTXr3t6QwhHGQ==",
+      "registration_url": "https://api.nuget.org/v3/registration5-gz-semver2/system.threading.accesscontrol/10.0.3.json",
+      "package_url": "https://api.nuget.org/v3-flatcontainer/system.threading.accesscontrol/10.0.3/system.threading.accesscontrol.10.0.3.nupkg",
+      "embedded_nuget_signature": true,
+      "license": "MIT",
+      "repository": {
+        "url": "https://github.com/dotnet/dotnet",
+        "commit": "c2435c3e0f46de784341ac3ed62863ce77e117b4"
+      },
+      "runtime_asset": "lib/net462/System.Threading.AccessControl.dll",
+      "runtime_sha256": "5E3A3902F04F840C0FC1F9C2F249F804F6CFDF7901B2E06778BC2A4603AE4694",
+      "runtime_size": 34568,
+      "notice_entries": [
+        "THIRD-PARTY-NOTICES.TXT"
+      ]
+    },
+    {
+      "id": "System.Security.AccessControl",
+      "version": "6.0.0",
+      "role": "runtime",
+      "archive_sha256": "A8EC961016CDAF7123C92F9EB451BCFF331BB8F8C0F8EF9D8BBD7B24FF42C728",
+      "archive_sha512": "ZKNqEDuVSrS36KdsDodleb1ITDCOREwtkV+5oP0FrWNhRQHtI1xUSvybQxy4pM8PBxW47UFOhZWObWhXkWj7RQ==",
+      "registration_url": "https://api.nuget.org/v3/registration5-gz-semver2/system.security.accesscontrol/6.0.0.json",
+      "package_url": "https://api.nuget.org/v3-flatcontainer/system.security.accesscontrol/6.0.0/system.security.accesscontrol.6.0.0.nupkg",
+      "embedded_nuget_signature": true,
+      "license": "MIT",
+      "repository": {
+        "url": "https://github.com/dotnet/runtime",
+        "commit": "4822e3c3aa77eb82b2fb33c9321f923cf11ddde6"
+      },
+      "runtime_asset": "runtimes/win/lib/net461/System.Security.AccessControl.dll",
+      "runtime_sha256": "FF14C5F628B9A6798D173AEFBBA0A43D61E66F715108E2576AC0D3DFAB9071D0",
+      "runtime_size": 35952,
+      "notice_entries": [
+        "LICENSE.TXT",
+        "THIRD-PARTY-NOTICES.TXT"
+      ]
+    },
+    {
+      "id": "System.Security.Principal.Windows",
+      "version": "5.0.0",
+      "role": "runtime",
+      "archive_sha256": "081390C25F6F78592B28ADA853C24514488A221FE9F9A24EFAAF5373643FF3D6",
+      "archive_sha512": "RKkgqq8ishctQTGbtXqyuOGkUx1fAhkqb1OoHYdRJRlbYLoLWkSkWYHRN/17DzplsSlZtf2Xr8BXjNhO8nRnzQ==",
+      "registration_url": "https://api.nuget.org/v3/registration5-gz-semver2/system.security.principal.windows/5.0.0.json",
+      "package_url": "https://api.nuget.org/v3-flatcontainer/system.security.principal.windows/5.0.0/system.security.principal.windows.5.0.0.nupkg",
+      "embedded_nuget_signature": true,
+      "license": "MIT",
+      "repository": {
+        "url": "git://github.com/dotnet/runtime",
+        "commit": "cf258a14b70ad9069470a108f13765e0e5988f51"
+      },
+      "runtime_asset": "runtimes/win/lib/net461/System.Security.Principal.Windows.dll",
+      "runtime_sha256": "B4D8E15ADC235D0E858E39B5133E5D00A4BAA8C94F4F39E3B5E791B0F9C0C806",
+      "runtime_size": 18312,
+      "notice_entries": [
+        "LICENSE.TXT",
+        "THIRD-PARTY-NOTICES.TXT"
+      ]
+    },
+    {
+      "id": "System.Management",
+      "version": "10.0.2",
+      "role": "framework-provided",
+      "archive_sha256": "BB40E7E33254BD2A5FB66B6F476E1E9EA28F0F1C403172696AFDBFB1F8B06221",
+      "archive_sha512": "FwKauPiDbZjGyFvuwa6U+rDJm4LeoAokg/pUOJhGy/fWHtailCkHZKcTLCYtt0HVIaG67vSCs4hWZ+VLbRF0/Q==",
+      "registration_url": "https://api.nuget.org/v3/registration5-gz-semver2/system.management/10.0.2.json",
+      "package_url": "https://api.nuget.org/v3-flatcontainer/system.management/10.0.2/system.management.10.0.2.nupkg",
+      "embedded_nuget_signature": true,
+      "license": "MIT",
+      "repository": {
+        "url": "https://github.com/dotnet/dotnet",
+        "commit": "44525024595742ebe09023abe709df51de65009b"
+      },
+      "notice_entries": [
+        "THIRD-PARTY-NOTICES.TXT"
+      ],
+      "note": "System.Management.dll .NET Framework/GAC"
+    }
+  ]
+}

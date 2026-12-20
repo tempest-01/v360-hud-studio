@@ -1,0 +1,7 @@
+# Preserve byte-exact upstream license/notice text, including upstream whitespace.
+/licenses/HIDAPI-BSD.txt -text whitespace=cr-at-eol,-blank-at-eol
+/licenses/LHM-HIDSHARP-NOTICE.txt -text whitespace=cr-at-eol,-blank-at-eol
+/licenses/LHM-UPSTREAM-LICENSE.txt -text whitespace=cr-at-eol,-blank-at-eol
+/licenses/LHM-UPSTREAM-NOTICES.txt -text whitespace=cr-at-eol,-blank-at-eol
+/licenses/WEBVIEW2-LOADER-LICENSE.txt -text whitespace=cr-at-eol,-blank-at-eol
+/sensor-bridge/notices/*.txt -text whitespace=cr-at-eol,-blank-at-eol

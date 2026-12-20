@@ -1,0 +1,46 @@
+[
+  {
+    "repository": "https://github.com/hogancv/valkyrie-240-lcd",
+    "ref": "f6c6ec5d657ee984843942542c752d9614ed16f5",
+    "source": "https://raw.githubusercontent.com/hogancv/valkyrie-240-lcd/f6c6ec5d657ee984843942542c752d9614ed16f5/LICENSE",
+    "sha256": "a359ab7dd307a0c01bb8d0ad654609c072f31e184dc4a8202fe1ef9cf09a9681",
+    "file": "hogancv-valkyrie-240-lcd-f6c6ec5d657e.txt",
+    "attribution": [
+      "Copyright (c) 2026 Hogan"
+    ],
+    "scope": "values used: 76-step init capture through reference project, not mere comparison"
+  },
+  {
+    "repository": "https://github.com/Fakinvisibility/b360gt-driver",
+    "ref": "94ae7f2a710123b582ca3fa806d85ee1c684e287",
+    "source": "https://raw.githubusercontent.com/Fakinvisibility/b360gt-driver/94ae7f2a710123b582ca3fa806d85ee1c684e287/LICENSE",
+    "sha256": "e592db099b163d217374f5656fc3b1a520fc28cb72fa6c038096795752a0d6a0",
+    "file": "Fakinvisibility-b360gt-driver-94ae7f2a7101.txt",
+    "attribution": [
+      "Copyright (c) 2026 B360GT contributors"
+    ],
+    "scope": "early implementation reference; 81-step initialization excluded; finer-grained transport reuse not yet established"
+  },
+  {
+    "repository": "https://github.com/ZGMFX01A/MythCool-Lite",
+    "ref": "342f8a330a5e8d83e229395fecf11bafd56a1158",
+    "source": "https://raw.githubusercontent.com/ZGMFX01A/MythCool-Lite/342f8a330a5e8d83e229395fecf11bafd56a1158/LICENSE",
+    "sha256": "4d65546dea07ca52bfcacbbec525a7d99fe7f5d746108b7c2918dacdefa671e8",
+    "file": "ZGMFX01A-MythCool-Lite-342f8a330a5e.txt",
+    "attribution": [
+      "Copyright (c) 2026 ZGMFX01A"
+    ],
+    "scope": "architectural/product reference; no claimed code included. Unavailable private device core not bundled."
+  },
+  {
+    "repository": "https://github.com/itsmylife44/LcdFusion",
+    "ref": "866cd828b8641a3c4773179fbdea8efe59eeb7c0",
+    "source": "https://raw.githubusercontent.com/itsmylife44/LcdFusion/866cd828b8641a3c4773179fbdea8efe59eeb7c0/LICENSE",
+    "sha256": "276cf1eca922c6208f9eb7eb7caecc9b74c1650194565b2072f2571eef363267",
+    "file": "itsmylife44-LcdFusion-866cd828b864.txt",
+    "attribution": [
+      "Copyright (c) 2026 itsmylife44"
+    ],
+    "scope": "Hogan attributes initialization sequence structure to LcdFusion ValkyrieHidInitializer. Retain MIT notice in the derivative chain. This record is a license reference, not proof of the precise historical checkout."
+  }
+]

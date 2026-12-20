@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'">
+  <title>V360 HUD</title>
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="brand-bar">
+    <div class="brand">
+      <img class="brand-mark" alt="" width="34" height="34" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABLUlEQVR42u2bwRHCQAhFU4I3G7AvS7IMu7AJG/BoBd4cnUkBkUUgwL7McDX8tywbWVgWntjncDx9tmwqsVKbVngpEBpB58d9tdIwRoSOWnoQHqI1MNIItxY9CiO1eG1+SAVh1FGr7D/6jt3Fex2Du0GQOuMlXPvuMPFRwjV+tBUfAiG7eKlfrcW7QKgm3hzC1g9nFS/xtfXqm0VBZfESvwHQde+b5IIOq6+OAs/Vv1xvKguNAgA4hn8GAD+3QZfkJ40CAHQ9/lR5AAAAsDkBnq93iJmfBAAw2gLZAbjnAABUBWD1IVQJAF+CnWsBf/8Z6hIFaeoBZcpiU5fEKIpSFgcAV2NcjnI9ToMELTI0SdEmR6MkrbI0S9Muz8AEIzMMTTE2x+Ako7MMT0/wfAHMTms3J/iRLgAAAABJRU5ErkJggg==">
+      <h1>V360 HUD Studio</h1>
+      <span class="brand-caption">适配已验证的瓦尔基里 V360 水冷屏 · 非官方工具</span>
+    </div>
+    <span class="device-caption"><span class="device-ring" aria-hidden="true"></span>V360 <span class="device-detail">· 480 × 480 圆屏</span></span>
+  </header>
+
+  <section class="toolbar" aria-label="布局与屏幕工作流">
+    <div class="workflow-group draft-group">
+      <div class="workflow-identity">
+        <svg class="workflow-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg>
+        <div class="workflow-text">
+          <span class="eyebrow">正在编辑</span>
+          <span id="path" class="path">未命名.jsonc</span>
+        </div>
+      </div>
+      <span id="dirty" class="state" data-kind="idle" role="status">未打开文件</span>
+      <div class="actions">
+        <button id="open-menu-button" type="button" aria-haspopup="dialog" title="Ctrl+O">打开布局…</button>
+        <button id="save" type="button" title="Ctrl+S" class="primary">保存布局</button>
+      </div>
+    </div>
+    <div class="workflow-group screen-group">
+      <div class="workflow-identity">
+        <svg class="workflow-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v12H3zM12 16v4m-4 0h8"/></svg>
+        <div class="workflow-text">
+          <span class="eyebrow">已应用场景</span>
+          <span id="applied-scene" class="path" role="status">待查询</span>
+        </div>
+      </div>
+      <span id="sensor-profile" class="state" hidden>未随包提供传感器桥</span>
+      <span id="stream-badge" class="state stream-badge" data-kind="idle" role="status">推屏未启动</span>
+      <div class="actions">
+        <button id="apply-scene" class="apply-button" type="button" aria-describedby="canvas-hint" disabled>应用到屏幕</button>
+        <button id="stream-start" class="stream-button" type="button" aria-describedby="stream-status" disabled>启动推屏</button>
+        <button id="stream-stop" class="stream-button" type="button" aria-describedby="stream-status" disabled>停止推屏</button>
+        <details id="stream-settings" class="stream-settings">
+          <summary id="stream-settings-toggle">连接与设置</summary>
+          <div class="settings-body">
+            <h2>推屏设置</h2>
+            <div class="settings-section">
+              <button id="park-editor" type="button" disabled>关闭编辑器界面，继续后台运行</button>
+              <span class="secondary">保留当前草稿、推屏和采样状态；从托盘可重新打开。点窗口右上角 × 效果相同（未完成的输入会先保留界面）。退出程序仍请用托盘的「退出」。</span>
+            </div>
+            <div class="settings-section"><button id="device-check" type="button">检查连接</button><span id="device-check-result" class="secondary" role="status">编辑器在前台时自动检查；亦可手动检查，不启动推屏。</span></div>
+            <div class="settings-section"><button id="device-driver-site" type="button" disabled>libusb-win32 上游资料</button><small>仅推屏需要兼容的 V360 USB 驱动和 x64 DLL。软件不会安装、更换驱动或提权；勿从其他电脑复制系统 DLL。</small></div>
+            <p id="scene-receipt" class="secondary" role="status">尚无场景写帧记录</p>
+            <p id="stream-status" class="secondary" role="status">推屏未在运行</p>
+            <div id="sensor-controls" class="settings-section" hidden>
+              <span>新版传感器桥（本机自用）</span>
+              <button id="sensor-start" type="button" disabled>启动采样</button>
+              <button id="sensor-stop" type="button" disabled>停止采样</button>
+              <span id="sensor-status" class="secondary" role="status">采样未开启</span>
+              <button id="sensor-automatic" type="button" disabled>恢复按需</button>
+              <small>按需模式仅在实屏布局使用传感器，或前台展开「全部传感器」时启动 LHM。「启动采样」可手动常开；「停止采样」持续暂停，直到手动启动或恢复按需。程序不会提权或安装驱动。</small>
+              <details id="sampling-permissions" class="sensor-coverage">
+                <summary>采样权限 <span id="sampling-privilege">（待检测）</span></summary>
+                <p id="sampling-privilege-message" class="secondary">优先普通权限。LHM 读取部分 CPU、主板和风扇传感器时可能需要管理员权限。</p>
+                <small>如果缺读数，先用来源可信的官方监控工具对照。仅当你确认本机自用包来源可信、又需要验证时，先从托盘正常退出，再由自己右键「以管理员身份运行」，只做短时采样，不预览不可信媒体或运行外部程序，测完退出。</small>
+              </details>
+              <div class="pawnio-check">
+                <span id="pawnio-status" class="secondary" role="status">PawnIO：尚未检查</span>
+                <button id="pawnio-refresh" type="button">重新检查 PawnIO</button>
+                <button id="pawnio-site" type="button" title="在默认浏览器打开 https://pawnio.eu/">PawnIO 官网 / 下载</button>
+                <small id="pawnio-hint">只查询 Windows 驱动服务，不安装或启动。缺少 PawnIO 时，部分 CPU、主板或风扇读数可能为 N/A，不影响编辑器和推屏。</small>
+              </div>
+              <details id="sensor-catalog" class="sensor-coverage">
+                <summary>全部传感器</summary>
+                <p id="sensor-catalog-status" class="secondary">开始采样后显示 LHM 实际枚举到的读数。</p>
+                <label>搜索 <input id="sensor-catalog-search" type="search" placeholder="设备、读数名称或类别" maxlength="80"></label>
+                <div class="sensor-coverage-scroll" tabindex="0" aria-label="只读传感器列表">
+                  <table class="sensor-coverage-table">
+                    <thead><tr><th scope="col">设备 / 读数</th><th scope="col">类别</th><th scope="col">当前值</th><th scope="col">布局</th></tr></thead>
+                    <tbody id="sensor-catalog-rows"></tbody>
+                  </table>
+                </div>
+                <button id="sensor-catalog-more" type="button" hidden>显示更多</button>
+                <small>只显示本机可枚举的读数。加入会生成一个文字图层，不会保存、应用或推屏；未读到时显示 N/A。</small>
+              </details>
+              <details id="sensor-coverage" class="sensor-coverage">
+                <summary>数据与布局对照</summary>
+                <p id="sensor-layout-message" class="secondary" role="status">展开后读取当前草稿和已应用快照。</p>
+                <button id="sensor-layout-refresh" type="button">重新对照布局</button>
+                <div class="sensor-coverage-scroll" tabindex="0" aria-label="传感器数据与布局对照">
+                  <table class="sensor-coverage-table">
+                    <thead><tr><th scope="col">项目</th><th scope="col">本轮采样</th><th scope="col">当前草稿</th><th scope="col">已应用快照</th></tr></thead>
+                    <tbody id="sensor-field-rows"></tbody>
+                  </table>
+                </div>
+                <small>未采到不等于硬件不支持；快照不代表已写入屏幕。该检查不改布局与草稿。</small>
+              </details>
+            </div>
+
+            <div class="settings-section">
+              <span id="ffmpeg-status" class="secondary" role="status">视频优先用 Windows 解码，正在检查可选后备 …</span>
+              <button id="ffmpeg-pick" type="button">选择 FFmpeg…</button>
+              <button id="ffmpeg-test" type="button" disabled>测试</button>
+              <button id="ffmpeg-help" type="button">FFmpeg 官方下载说明 ↗</button>
+            </div>
+            <div class="settings-section">
+              <label class="toggle"><input id="auto-stream" type="checkbox" disabled> 启动客户端后自动推流</label>
+              <label class="toggle"><input id="login-startup" type="checkbox" disabled> 登录 Windows 时启动客户端</label>
+            </div>
+            <div class="settings-section brand-about" aria-label="关于 V360 HUD Studio">
+              <strong>V360 HUD Studio</strong>
+              <small>适配已验证的瓦尔基里 V360 水冷屏 · 非官方工具。同芯片的其他屏幕未实测，不在当前支持范围内。</small>
+            </div>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <main id="workspace" class="workspace" data-view="graph">
+    <aside class="pane layer-pane" aria-labelledby="layers-title">
+      <div class="pane-bar">
+        <h2 id="layers-title"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5zm-9 9 9 5 9-5M3 16l9 5 9-5"/></svg>图层</h2>
+      </div>
+      <div class="layer-controls">
+        <label for="scene-list" class="eyebrow">布局列表</label>
+        <select id="scene-list" disabled><option value="">暂无已打开的配置</option></select>
+      </div>
+      <div id="graph-editor">
+        <div class="graph-toolbar">
+          <label for="graph-add-type" class="sr-only">新增元素类型</label>
+          <select id="graph-add-type">
+            <option value="text">文字</option><option value="rect">矩形</option>
+            <option value="progress">进度条</option><option value="line">直线</option>
+            <option value="arrow">箭头</option><option value="icon">图标</option>
+            <option value="image">图片</option><option value="video">视频</option>
+            <option value="polygon">多边形</option>
+          </select>
+          <button id="graph-add" type="button">＋ 添加</button>
+        </div>
+        <section class="graph-background" aria-label="全屏背景">
+          <div class="graph-background-head"><strong>全屏背景</strong><span id="graph-background-status" class="secondary" role="status">未设置</span></div>
+          <div class="graph-background-actions">
+            <button type="button" id="graph-background-browse">浏览背景…</button>
+            <button type="button" id="graph-background-clear" disabled>取消背景</button>
+            <button type="button" id="graph-background-undo" disabled>撤销背景操作</button>
+          </div>
+          <p class="secondary graph-background-hint">背景等比铺满圆屏，可拖动取景；普通图层的安全区不变。</p>
+        </section>
+        <div class="layer-browser">
+          <p class="eyebrow layer-heading">当前布局</p>
+          <ul id="graph-nodes" aria-label="布局元素"></ul>
+        </div>
+        <div id="graph-layer-actions" class="layer-order" hidden></div>
+        <p id="graph-summary" class="secondary layer-footer" role="status">打开布局后查看图层</p>
+      </div>
+    </aside>
+
+    <section class="pane preview-pane" aria-labelledby="preview-title">
+      <div class="pane-bar canvas-toolbar">
+        <h2 id="preview-title">画布 <small>480 × 480</small></h2>
+        <div class="view-switch" role="group" aria-label="编辑方式">
+          <button id="view-graph" type="button" aria-pressed="true">图形编辑</button>
+          <button id="view-jsonc" type="button" aria-pressed="false">JSONC</button>
+        </div>
+        <label class="toggle safe-toggle"><input id="show-safe-area" type="checkbox" checked> 显示安全区</label>
+      </div>
+      <div class="preview-wrap">
+        <div class="canvas-frame">
+          <canvas id="preview" width="480" height="480" tabindex="0" aria-label="HUD 预览。点击元素定位。按方向键移动指针，按回车定位。"></canvas>
+        </div>
+      </div>
+      <div class="canvas-status">
+        <p id="preview-status" role="status">打开配置后预览</p>
+        <p id="hit-status" class="secondary" role="status">点击预览可定位元素</p>
+        <p id="canvas-hint" class="secondary">拖动只改草稿；保存写入文件，应用更新屏幕场景。</p>
+      </div>
+    </section>
+
+    <aside id="graph-inspector" class="pane inspector-pane" aria-labelledby="properties-title">
+      <div class="pane-bar">
+        <h2 id="properties-title"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v5m0 4v9m6-18v10m0 4v4m6-18v9m0 4v5M3 8h6m0 9h6m0-5h6"/></svg>属性</h2>
+      </div>
+      <div class="graph-background-adjust-row" id="graph-background-adjust-row" hidden>
+        <button type="button" id="graph-background-adjust" disabled>调整背景</button>
+      </div>
+      <form id="graph-properties"><p class="secondary">选中图层后可编辑属性。</p></form>
+    </aside>
+
+    <section id="source-panel" class="pane source-pane" aria-labelledby="source-title" hidden>
+      <div class="pane-bar">
+        <h2 id="source-title">配置源文本 <small>JSONC</small></h2>
+        <span class="secondary">与图形编辑共用草稿</span>
+      </div>
+      <textarea id="source" aria-labelledby="source-title" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" placeholder="打开已有配置，或在这里输入 JSONC。" hidden></textarea>
+    </section>
+  </main>
+
+  <details id="diagnostics-dock" class="diagnostics-dock">
+    <summary><span>诊断与推屏日志</span><span id="diagnostics-summary" class="state diagnostics-badge" role="status">等待配置</span><span class="dock-hint" aria-hidden="true"></span></summary>
+    <div class="dock-body">
+      <section class="dock-panel" aria-labelledby="diagnostics-title">
+        <h3 id="diagnostics-title">配置诊断</h3>
+        <ul id="diagnostics-list"></ul>
+      </section>
+      <section id="stream-details" class="dock-panel" aria-labelledby="stream-log-title">
+        <h3 id="stream-log-title">运行日志</h3>
+        <p id="stream-empty" class="secondary">暂无推屏日志。</p>
+        <pre id="stream-log" class="stream-log" tabindex="0" hidden aria-labelledby="stream-log-title"></pre>
+      </section>
+    </div>
+  </details>
+  <footer class="app-footer">
+    <p id="notice" class="notice" role="status">草稿预览与屏幕输出相互独立</p>
+    <span class="footer-hint">Ctrl+O 打开 · Ctrl+S 保存</span>
+  </footer>
+
+  <dialog id="open-menu" aria-labelledby="open-menu-title">
+    <h2 id="open-menu-title">打开布局</h2>
+    <div class="open-options">
+      <button id="open-default" type="button">默认布局</button>
+      <button id="open" type="button">导入其他布局…</button>
+    </div>
+    <form method="dialog"><button>取消</button></form>
+  </dialog>
+  <dialog id="background-frame-dialog" aria-labelledby="background-frame-title" aria-describedby="background-frame-help">
+    <h2 id="background-frame-title">调整背景取景</h2>
+    <p id="background-frame-help">在圆形预览中拖动画面，也可按方向键微调。这里只调整背景，不会移动图层。</p>
+    <canvas id="background-frame-canvas" width="480" height="480" tabindex="0" role="img" aria-label="背景取景预览，可用方向键移动"></canvas>
+    <p id="background-frame-status" role="status">正在读取素材…</p>
+    <label class="background-frame-zoom" for="background-frame-zoom">
+      <span>放大</span>
+      <input id="background-frame-zoom" type="range" min="100" max="300" value="100" disabled>
+      <output id="background-frame-percent" for="background-frame-zoom">100%</output>
+    </label>
+    <div class="actions dialog-actions">
+      <button id="background-frame-reset" type="button" disabled>重置为居中</button>
+      <button id="background-frame-cancel" type="button" autofocus>取消</button>
+      <button id="background-frame-commit" type="button" class="primary" disabled>完成调整</button>
+    </div>
+  </dialog>
+  <dialog id="discard-dialog" aria-labelledby="discard-title">
+    <form method="dialog">
+      <h2 id="discard-title">放弃未保存的更改？</h2>
+      <p>打开其他配置或切换场景后，当前草稿会被替换。</p>
+      <div class="actions dialog-actions">
+        <button value="cancel" autofocus>取消</button>
+        <button value="discard" class="primary">放弃更改</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

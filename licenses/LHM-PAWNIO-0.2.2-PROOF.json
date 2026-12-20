@@ -1,0 +1,20 @@
+{
+  "tag": "0.2.2",
+  "annotated_tag": "95a194e64ef7f044c8d441d857daabe21e44952f",
+  "tag_verified_on_github": true,
+  "source_commit": "e12a858d952461ee2e919897cacbff7f905fe370",
+  "asset_name": "release_0_2_2.zip",
+  "asset_url": "https://github.com/namazso/PawnIO.Modules/releases/download/0.2.2/release_0_2_2.zip",
+  "asset_sha256": "B9E05E52C07FD76B7F9DB3DA0F542B710D55511DC995D4F4CA08E9179B4C4032",
+  "pinned_source_url": "https://codeload.github.com/namazso/PawnIO.Modules/zip/e12a858d952461ee2e919897cacbff7f905fe370",
+  "source_sha256": "BF64A7DD05F5D634FE2B38ADE90E82D7E4FC4BB97958CDC2275806F215D31CF7",
+  "license_url": "https://raw.githubusercontent.com/namazso/PawnIO.Modules/e12a858d952461ee2e919897cacbff7f905fe370/COPYING",
+  "license_sha256": "DC626520DCD53A22F727AF3EE42C770E56C97A64FE3ADB063799D8AB032FE551",
+  "old_license_bytes_equal": true,
+  "published": "2026-01-18T12:09:14Z",
+  "lhm_release": "0.9.6",
+  "lhm_commit": "3d331e3370efb858411f19511373eff65a218701",
+  "matched_resources": 12,
+  "method": "SHA-256 of each embedded stream equals the same module from the exact official release asset; no code executed.",
+  "public_release_approved": false
+}

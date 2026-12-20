@@ -1,0 +1,21 @@
+{
+  // 通用 480 × 480 圆屏监控布局，不依赖外部图片。
+  "version": 1,
+  "background": "#0C1421",
+  "mask": "circle",
+  "nodes": [
+    { "id": "title", "type": "text", "x": 100, "y": 86, "width": 280, "align": "center", "anchor": "bottom", "text": "Valkyrie HUD", "font": "latin", "size": 34, "color": "#F1F6FF" },
+    { "id": "subtitle", "type": "text", "x": 100, "y": 131, "width": 280, "align": "center", "anchor": "bottom", "text": "系统监控", "font": "label_cn", "size": 16, "color": "#A9BFD7" },
+    { "id": "divider", "type": "rect", "x": 111, "y": 167, "width": 258, "height": 2, "color": "#293D55" },
+    { "id": "cpu-label", "type": "text", "x": 107, "y": 191, "anchor": "bottom", "text": "CPU 温度", "font": "label_cn", "size": 17, "color": "#A9BFD7" },
+    { "id": "gpu-label", "type": "text", "x": 251, "y": 191, "anchor": "bottom", "text": "GPU 温度", "font": "label_cn", "size": 17, "color": "#A9BFD7" },
+    { "id": "cpu-temp", "type": "text", "x": 107, "y": 221, "width": 122, "anchor": "bottom", "data": "cpu_temp", "unit": "°C", "fallback": "N/A", "font": "metric", "size": 28, "color": "#73DAFF" },
+    { "id": "gpu-temp", "type": "text", "x": 251, "y": 221, "width": 122, "anchor": "bottom", "data": "gpu_temp", "unit": "°C", "fallback": "N/A", "font": "metric", "size": 28, "color": "#80E6BD" },
+    { "id": "cpu-load", "type": "progress", "x": 107, "y": 269, "width": 122, "height": 6, "radius": 3, "data": "cpu_load", "color": "#73DAFF", "background": "#293D55" },
+    { "id": "gpu-load", "type": "progress", "x": 251, "y": 269, "width": 122, "height": 6, "radius": 3, "data": "gpu_load", "color": "#80E6BD", "background": "#293D55" },
+    { "id": "memory-label", "type": "text", "x": 111, "y": 305, "anchor": "bottom", "text": "内存占用", "font": "label_cn", "size": 17, "color": "#A9BFD7" },
+    { "id": "memory-value", "type": "text", "x": 240, "y": 305, "width": 129, "align": "right", "anchor": "bottom", "data": "mem_percent", "unit": "%", "fallback": "N/A", "font": "value", "size": 17, "color": "#F1F6FF" },
+    { "id": "memory-bar", "type": "progress", "x": 111, "y": 338, "width": 258, "height": 8, "radius": 4, "data": "mem_percent", "color": "#A1A7FF", "background": "#293D55" },
+    { "id": "status", "type": "text", "x": 130, "y": 376, "width": 220, "align": "center", "anchor": "bottom", "data": "online", "labels": { "true": "遥测在线", "false": "遥测未就绪" }, "fallback": "遥测未就绪", "font": "label_cn", "size": 14, "color": "#A9BFD7" }
+  ]
+}

@@ -1,0 +1,3 @@
+﻿# Independent bridge sources and materials
+
+The maintained bridge incorporates the authorised aio-hud telemetry work and independent DSH-created adapter contributions; the first-party source is covered by this source tree's MIT terms (tempest01). It uses a fixed unmodified LibreHardwareMonitorLib 0.9.6 Windows x64 .NET Framework binary and its locked closure, as detailed in nuget-lock.json. There is no standalone PawnIO driver installer in the package. The LHM assembly's twelve embedded PawnIO.Modules resources were provenance-checked for release 0.2.2. MPL, LGPL, MIT and Apache components keep their own licenses. See the separate materials companion for corresponding sources. No legacy bridge or personal files are carried into this tree.

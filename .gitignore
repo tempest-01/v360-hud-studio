@@ -1,0 +1,12 @@
+/target
+/data
+/editor/target
+/editor/gen
+/dist
+
+# Portable runtime/user state, not source or default templates.
+/config/hud.jsonc
+/config/editor-settings.json
+/config/applied-scene.json
+**/.env
+**/.env.local
