@@ -293,6 +293,7 @@ impl ConfigRenderer {
 
     fn prepare(&mut self, nodes: Vec<Node>, parent: [f32; 2], loader: &mut Loader<'_>, framing: crate::video::Framing) {
         for node in nodes {
+            if node.hidden { continue; }
             let origin = [parent[0] + node.x, parent[1] + node.y];
             let mut diagnostic = |field: &str, message: String| {
                 self.diagnostics.push(Diagnostic {
@@ -629,6 +630,7 @@ impl Layer {
                 }
             }
             NodeKind::Progress {
+                gauge,
                 width,
                 height,
                 value,
@@ -642,14 +644,22 @@ impl Layer {
                 direction,
             } => {
                 let bounds = [x, y, *width, *height];
-                if let Some(track) = background {
-                    rectangle(canvas, bounds, *radius, *track);
-                }
+
                 let bound = data.as_deref().and_then(|key| match reading(state, key) {
                     Some(Reading::Number(value, _)) => value,
                     _ => None,
                 });
-                if let Some(value) = bound.or(value.map(f64::from)).or(fallback.map(f64::from)) {
+                let current = bound.or(value.map(f64::from)).or(fallback.map(f64::from));
+                if let Some(spec) = gauge {
+                    let fraction = current.map(|v| ((v - f64::from(*min)) / (f64::from(*max) - f64::from(*min))).clamp(0.,1.) as f32).unwrap_or(0.);
+                    let active = if current.is_some_and(|v|v>=f64::from(spec.warning)) { spec.alert } else { *color };
+                    paint_gauge(canvas, bounds, spec, fraction, active, *background);
+                    return;
+                }
+                if let Some(track) = background {
+                    rectangle(canvas, bounds, *radius, *track);
+                }
+                if let Some(value) = current {
                     let fraction = ((value - f64::from(*min))
                         / (f64::from(*max) - f64::from(*min)))
                     .clamp(0.0, 1.0);
@@ -777,9 +787,11 @@ pub(crate) fn layout_sensor_keys(input: &str) -> Option<Vec<String>> {
             if crate::telemetry::catalog::id_from_binding(bare).is_some() { found.insert(bare.into()); }
         };
         for node in nodes {
+            if node.hidden {continue;}
             for key in bindings(&node.kind) { one(key); }
         }
         for node in nodes {
+            if node.hidden {continue;}
             if let NodeKind::Group { children } | NodeKind::Fragment { children, .. } = &node.kind {
                 collect(children, found);
             }
@@ -1227,6 +1239,33 @@ mod tests {
     }
 
     #[test]
+    fn gauges_render_six_shapes_with_threshold_and_visibility() {
+        let mut outputs = std::collections::HashSet::new();
+        for style in ["ticks","arc","double","dots","needle","bars"] {
+            let mut doc=serde_json::json!({"version":1,"mask":"none","background":"#000000","nodes":[
+                {"type":"progress","id":"test","x":120,"y":120,"width":240,"height":240,
+                "gauge":style,"ticks":48,"value":60,"color":"#00FF00","alertColor":"#FF0000","warning":80,"background":"#333333"}
+            ]});
+            let paint=|v:&serde_json::Value|{
+                let report=parse_jsonc(&v.to_string()).unwrap();
+                assert!(report.diagnostics.is_empty(),"{:?}",report.diagnostics);
+                ConfigRenderer::from_editor(report.config,"test",&BTreeMap::new()).render(&HudState::default())
+            };
+            let normal=paint(&doc);
+            assert!(normal.pixels().any(|p|p.0==[0,255,0]));
+            assert!(outputs.insert(normal.clone().into_raw()));
+            doc["nodes"][0]["locked"]=true.into();
+            assert_eq!(normal,paint(&doc));
+            doc["nodes"][0]["value"]=80.into();
+            assert!(paint(&doc).pixels().any(|p|p.0==[255,0,0]));
+            doc["nodes"][0]["hidden"]=true.into();
+            assert!(paint(&doc).pixels().all(|p|p.0==[0,0,0]));
+            doc["nodes"][0]["ticks"]=121.into();
+            assert!(!parse_jsonc(&doc.to_string()).unwrap().diagnostics.is_empty());
+        }
+    }
+
+    #[test]
     fn default_template_renders_without_external_resources() {
         let report = parse_jsonc(include_str!("../assets/templates/default.jsonc")).unwrap();
         assert!(report.diagnostics.is_empty());
@@ -1271,6 +1310,101 @@ fn store(canvas: &mut RgbImage, x: u32, y: u32, color: Color) {
 fn samples(first: f32, last: f32, limit: u32) -> std::ops::Range<u32> {
     let index = |point: f32| ((point - 0.5).ceil() as u32).min(limit);
     index(first)..index(last)
+}
+
+/// Sample in display coordinates. Restrict work to the visible canvas even for oversized layers.
+fn paint_gauge(
+    canvas: &mut RgbImage,
+    [x, y, w, h]: [f32; 4],
+    spec: &crate::config::Gauge,
+    fraction: f32,
+    active: Color,
+    track: Option<Color>,
+) {
+    let style = spec.style.as_str();
+    let radius = w.min(h) * 0.5;
+    let thick = spec.thickness.min(radius);
+    let span = spec.end - spec.start;
+    let ticks = spec.ticks as f32;
+    let center = [x + w * 0.5, y + h * 0.5];
+    let bars = style == "bars";
+    let inner = (radius - thick * 3.0).max(0.);
+    let needle = (spec.start + span * fraction).to_radians();
+    let (sin, cos) = needle.sin_cos();
+    for py in samples(y, y + h, HEIGHT) {
+        let dy = py as f32 + 0.5 - center[1];
+        if bars && dy.abs() > spec.thickness * 0.5 {
+            continue;
+        }
+        for px in samples(x, x + w, WIDTH) {
+            let dx = px as f32 + 0.5 - center[0];
+            let on = if bars {
+                let v = (dx / w + 0.5) * ticks;
+                if v.fract() > 0.80 {
+                    continue;
+                }
+                v.floor() < fraction * ticks
+            } else {
+                let rr = dx * dx + dy * dy;
+                if rr > radius * radius || (style != "needle" && rr < inner * inner) {
+                    continue;
+                }
+                let r = rr.sqrt();
+                if style == "needle"
+                    && (r <= thick * 0.6
+                        || ((dx * cos + dy * sin).abs() <= thick * 0.16
+                            && dx * sin - dy * cos > 0.
+                            && r < radius - thick))
+                {
+                    store(canvas, px, py, active);
+                    continue;
+                }
+                if r < inner {
+                    continue;
+                }
+                let deg = (dx.atan2(-dy).to_degrees() - spec.start).rem_euclid(360.);
+                if deg > span {
+                    continue;
+                }
+                let u = deg / span;
+                let distance = radius - r;
+                let v = u * ticks;
+                let mask = match style {
+                    "ticks" => {
+                        v.fract() < 0.72
+                            && distance
+                                <= thick
+                                    * if v.floor() as usize % 5 == 0 {
+                                        1.6
+                                    } else {
+                                        1.0
+                                    }
+                    }
+                    "dots" => {
+                        let spacing = (radius - thick * 0.5) * span.to_radians() / ticks;
+                        ((v.fract() - 0.5) * spacing).hypot(distance - thick * 0.5)
+                            <= (thick * 0.5).min(spacing * 0.41)
+                    }
+                    "double" => {
+                        distance <= thick * 0.6 || (thick..=thick * 1.32).contains(&distance)
+                    }
+                    _ => {
+                        distance <= thick
+                            || (distance >= thick * 1.4
+                                && distance <= thick * 1.9
+                                && v.fract() < 0.13)
+                    }
+                };
+                if !mask {
+                    continue;
+                }
+                fraction > 0. && u <= fraction
+            };
+            if let Some(color) = if on { Some(active) } else { track } {
+                store(canvas, px, py, color)
+            }
+        }
+    }
 }
 
 fn rectangle(canvas: &mut RgbImage, [x, y, w, h]: [f32; 4], radius: f32, color: Color) {

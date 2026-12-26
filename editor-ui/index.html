@@ -35,8 +35,8 @@
       </div>
       <span id="dirty" class="state" data-kind="idle" role="status">未打开文件</span>
       <div class="actions">
-        <button id="open-menu-button" type="button" aria-haspopup="dialog" title="Ctrl+O">打开布局…</button>
-        <button id="save" type="button" title="Ctrl+S" class="primary">保存布局</button>
+        <button id="open-menu-button" type="button" aria-haspopup="dialog" title="Ctrl+O">打开布局</button>
+        <button id="save" type="button" title="Ctrl+S" class="primary">保存</button>
       </div>
     </div>
     <div class="workflow-group screen-group">
@@ -50,7 +50,7 @@
       <span id="sensor-profile" class="state" hidden>未随包提供传感器桥</span>
       <span id="stream-badge" class="state stream-badge" data-kind="idle" role="status">推屏未启动</span>
       <div class="actions">
-        <button id="apply-scene" class="apply-button" type="button" aria-describedby="canvas-hint" disabled>更新推屏场景</button>
+        <button id="apply-scene" class="apply-button" type="button" aria-describedby="canvas-hint" disabled>更新场景</button>
         <button id="stream-start" class="stream-button" type="button" aria-describedby="stream-status" disabled>启动推屏</button>
         <button id="stream-stop" class="stream-button" type="button" aria-describedby="stream-status" disabled>停止推屏</button>
         <details id="stream-settings" class="stream-settings">
@@ -145,7 +145,7 @@
         <div class="graph-toolbar">
           <label for="graph-add-type" class="sr-only">新增元素类型</label>
           <select id="graph-add-type">
-            <option value="text">文字</option><option value="rect">矩形</option>
+            <option value="gauge">仪表库</option><option value="text" selected>文字</option><option value="rect">矩形</option>
             <option value="progress">进度条</option><option value="line">直线</option>
             <option value="arrow">箭头</option><option value="icon">图标</option>
             <option value="image">图片</option><option value="video">视频</option>
@@ -178,10 +178,14 @@
       <div class="pane-bar canvas-toolbar">
         <h2 id="preview-title">画布 <small>480 × 480</small></h2>
         <div class="view-switch" role="group" aria-label="编辑方式">
-          <button id="view-graph" type="button" aria-pressed="true">图形编辑</button>
-          <button id="view-jsonc" type="button" aria-pressed="false">JSONC</button>
+          <button id="view-graph" type="button" aria-pressed="true">图形属性</button>
+          <button id="view-jsonc" type="button" aria-pressed="false">文本编辑</button>
         </div>
-        <label class="toggle safe-toggle"><input id="show-safe-area" type="checkbox" checked> 显示安全区</label>
+        <div class="magnet-tools">
+          <button id="snap-selection" aria-pressed="true" title="吸附至其他图层或画布，拖动时 Alt 暂停">吸附</button>
+          <button id="guide-lines" aria-pressed="true" title="显示动态对齐线">辅助线</button>
+        </div>
+        <label class="toggle safe-toggle"><input id="show-safe-area" type="checkbox" checked> 安全区</label>
       </div>
       <div class="preview-wrap">
         <div class="canvas-frame">
@@ -208,13 +212,18 @@
           <button id="make-group">编组</button><button id="break-group">解组</button>
           <button id="clear-selection">取消多选</button>
         </div>
-        <div id="arrange">
+        <div class="selection-row bulk">
+            <button data-bulk="hide">隐藏</button><button data-bulk="show">显示</button>
+            <button data-bulk="lock">锁定</button><button data-bulk="unlock">解锁</button>
+            <button data-bulk="copy">复制</button><button data-bulk="delete">删除</button>
+          </div>
+          <div id="arrange">
           <div class="selection-row">
             <button data-arrange="left">左对齐</button><button data-arrange="center">水平居中</button><button data-arrange="right">右对齐</button>
             <button data-arrange="top">顶对齐</button><button data-arrange="middle">垂直居中</button><button data-arrange="bottom">底对齐</button>
           </div>
           <div class="selection-row"><button data-arrange="spaceX">横向等距</button><button data-arrange="spaceY">纵向等距</button></div>
-          <label><input type="checkbox" id="snap-selection" checked> 移动时吸附画布中心</label>
+
           <p class="secondary">拖动选框整体移动。按 Alt 暂停吸附，Esc 取消。编组需要同级连续图层。</p>
         </div>
       </section>
@@ -282,6 +291,12 @@
         <button value="discard" class="primary">放弃更改</button>
       </div>
     </form>
+  </dialog>
+<dialog id="gauge-gallery">
+    <div class="gallery-header"><h2>仪表库</h2><button id="close-gallery">关闭</button></div>
+    <p class="secondary">选择仪表样式，随后可在属性区调整角度、颜色与数据绑定。</p>
+    <div id="gauge-cards"></div>
+    <div class="gallery-actions"><button id="replace-gauge">替换当前仪表</button><button id="add-gauge" class="primary">新增仪表</button></div>
   </dialog>
 </body>
 </html>

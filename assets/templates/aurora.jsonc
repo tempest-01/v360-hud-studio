@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "mask": "circle",
+  "background": "#0D131C",
+  "nodes": [
+    {"id":"cpu-ring","type":"progress","gauge":"ticks","x":35,"y":35,"width":410,"height":410,"value":56,"startAngle":-132,"endAngle":132,"ticks":100,"thickness":14,"warning":80,"alertColor":"#FF845E","color":"#5CE5BB","background":"#304052"},
+    {"id":"cpu-label","type":"text","text":"CPU TEMP","x":125,"y":136,"width":230,"size":18,"align":"center","font":"latin","color":"#5CE5BB"},
+    {"id":"cpu-value","type":"text","text":"56","x":140,"y":155,"width":167,"size":90,"align":"center","font":"latin","color":"#F4F7FA"},
+    {"id":"degrees","type":"text","text":"°C","x":290,"y":166,"size":25,"font":"latin","color":"#F4F7FA"},
+    {"id":"divider","type":"rect","x":116,"y":258,"width":248,"height":2,"color":"#394653"},
+    {"id":"gpu-label","type":"text","text":"GPU","x":116,"y":279,"width":100,"align":"center","size":15,"font":"latin","color":"#85BAFF"},
+    {"id":"ram-label","type":"text","text":"RAM","x":264,"y":279,"width":100,"align":"center","size":15,"font":"latin","color":"#5CE5BB"},
+    {"id":"gpu-value","type":"text","text":"48°C","x":116,"y":304,"width":100,"align":"center","size":29,"font":"latin","color":"#F4F7FA"},
+    {"id":"ram-value","type":"text","text":"62%","x":264,"y":304,"width":100,"align":"center","size":29,"font":"latin","color":"#F4F7FA"},
+    {"id":"gpu-bar","type":"progress","x":122,"y":346,"width":88,"height":4,"value":48,"color":"#85BAFF","background":"#304052"},
+    {"id":"ram-bar","type":"progress","x":270,"y":346,"width":88,"height":4,"value":62,"color":"#5CE5BB","background":"#304052"},
+    {"id":"sample","type":"text","text":"V360  /  DEMO","x":140,"y":383,"width":200,"size":13,"align":"center","font":"latin","color":"#99ACBF"}
+  ]
+}

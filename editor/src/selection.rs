@@ -1,6 +1,55 @@
 //! Source-preserving edits for a selection of siblings. No filesystem access.
 use super::{EditorHitIndex, NodeKind, find_node, move_node_in_text};
 
+pub(super) fn protected(index: &EditorHitIndex, path: &str) -> bool {
+    let nodes = &index.report().config.nodes;
+    let mut current = path;
+    loop {
+        if find_node(nodes, current).is_some_and(|n| n.locked) {
+            return true;
+        }
+        match current.rsplit_once(".children[") {
+            Some((parent, _)) => current = parent,
+            None => return false,
+        }
+    }
+}
+
+pub(super) fn has_locked_child(node: &super::Node) -> bool {
+    match &node.kind {
+        NodeKind::Group { children } => children
+            .iter()
+            .any(|child| child.locked || has_locked_child(child)),
+        _ => false,
+    }
+}
+
+fn copy_ids(
+    index: &EditorHitIndex,
+    node: &super::Node,
+    used: &mut std::collections::BTreeSet<String>,
+    edits: &mut Vec<(std::ops::Range<usize>, String)>,
+) -> Result<(), String> {
+    let span = index
+        .span(&format!("{}.id", node.source_path))
+        .ok_or("无法定位图层 ID")?;
+    let base = &node.id[..node.id.len().min(48)];
+    let mut i = 1;
+    while !used.insert(format!("{base}-copy-{i}")) {
+        i += 1;
+    }
+    edits.push((
+        span.start.byte..span.end.byte,
+        format!(r#""{base}-copy-{i}""#),
+    ));
+    if let NodeKind::Group { children } = &node.kind {
+        for child in children {
+            copy_ids(index, child, used, edits)?;
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn edit(
     text: &str,
     paths: &[String],
@@ -29,6 +78,11 @@ pub(super) fn edit(
             .and_then(|s| s.parse::<usize>().ok())
             .ok_or("图层下标无效")?;
         let node = find_node(&index.report().config.nodes, path).ok_or("所选图层已变化")?;
+        if (protected(&index, path) || (operation == "delete" && has_locked_child(node)))
+            && !matches!(operation, "unlock" | "show" | "hide" | "lock" | "copy")
+        {
+            return Err("选区包含锁定图层，请先解锁".into());
+        }
         let span = index.span(path).ok_or("无法定位图层源码")?;
         items.push((position, node, span.start.byte..span.end.byte));
     }
@@ -41,6 +95,41 @@ pub(super) fn edit(
     }
     let mut out = text.to_owned();
     match operation {
+        "hide" | "show" | "lock" | "unlock" => {
+            let key = if matches!(operation, "hide" | "show") {
+                "hidden"
+            } else {
+                "locked"
+            };
+            let flag = serde_json::Value::Bool(true);
+            for (_, node, _) in items {
+                let v = matches!(operation, "hide" | "lock").then_some(&flag);
+                out = super::update_graph_property(&out, &node.source_path, key, v)?;
+            }
+        }
+        "copy" => {
+            let mut ids = std::collections::BTreeSet::new();
+            super::collect_graph_ids(&index.report().config.nodes, &mut ids);
+            for nodes in index.report().config.fragments.values() {
+                super::collect_graph_ids(nodes, &mut ids)
+            }
+            for (_, node, range) in items.into_iter().rev() {
+                let mut copy = text[range.clone()].to_owned();
+                let mut edits = Vec::new();
+                copy_ids(&index, node, &mut ids, &mut edits)?;
+                edits.sort_by_key(|(r, _)| std::cmp::Reverse(r.start));
+                for (r, value) in edits {
+                    copy.replace_range(r.start - range.start..r.end - range.start, &value);
+                }
+                out.insert_str(range.end, &format!(",\n{copy}"));
+            }
+        }
+        "delete" => {
+            // Highest index first keeps the remaining paths stable.
+            for (_, node, _) in items.into_iter().rev() {
+                out = super::remove_graph_node(&out, &node.source_path)?;
+            }
+        }
         "move" => {
             if dx.unsigned_abs() > 480 || dy.unsigned_abs() > 480 {
                 return Err("移动距离超出画布".into());
@@ -138,6 +227,45 @@ mod tests {
         ns.iter().map(|n| format!("$.nodes[{n}]")).collect()
     }
     #[test]
+    fn flags_and_copy_preserve_other_source() {
+        let hidden = edit(SAMPLE, &paths(&[0, 1]), "hide", "", 0, 0).unwrap();
+        assert_eq!(hidden.matches("hidden").count(), 2);
+        let shown = edit(&hidden, &paths(&[0, 1]), "show", "", 0, 0).unwrap();
+        let locked = edit(&shown, &paths(&[1]), "lock", "", 0, 0).unwrap();
+        assert!(edit(&locked, &paths(&[0, 1]), "delete", "", 0, 0).is_err());
+        let unlocked = edit(&locked, &paths(&[1]), "unlock", "", 0, 0).unwrap();
+        let grouped = edit(&unlocked, &paths(&[0, 1]), "group", "pair", 0, 0).unwrap();
+        let copy = edit(&grouped, &paths(&[0]), "copy", "", 0, 0).unwrap();
+        assert!(copy.contains("a-copy-1") && copy.contains("pair-copy-1"));
+        assert_eq!(copy.matches("/* 保留 */").count(), 2);
+        let deleted = edit(&copy, &paths(&[0, 1]), "delete", "", 0, 0).unwrap();
+        assert_eq!(
+            EditorHitIndex::parse(&deleted)
+                .unwrap()
+                .report()
+                .config
+                .nodes
+                .len(),
+            1
+        );
+    }
+    #[test]
+    fn gallery_insertion_and_graph_update_keep_parameters() {
+        for style in ["ticks", "arc", "double", "dots", "needle", "bars"] {
+            let out = super::super::add_graph_node(SAMPLE, &format!("gauge-{style}")).unwrap();
+            let out = super::super::update_graph_property(
+                &out,
+                "$.nodes[3]",
+                "ticks",
+                Some(&serde_json::json!(55)),
+            )
+            .unwrap();
+            let model = super::super::editor_graph_model(out).unwrap();
+            assert_eq!(model.nodes[3].fields["gauge"], style);
+            assert_eq!(model.nodes[3].fields["ticks"], 55);
+        }
+    }
+    #[test]
     fn nested_round_trip_preserves_bytes() {
         let grouped = edit(SAMPLE, &paths(&[1, 0]), "group", "group-1", 0, 0).unwrap();
         let outer = edit(&grouped, &paths(&[0, 1]), "group", "group-2", 0, 0).unwrap();
@@ -157,6 +285,21 @@ mod tests {
             edit(SAMPLE, &paths(&[0, 1]), "move", "", 4, -2).unwrap()
         );
         assert!(out.contains("/* 保留 */"));
+    }
+    #[test]
+    fn group_delete_respects_descendant_lock() {
+        let group = edit(SAMPLE, &paths(&[0, 1]), "group", "pair", 0, 0).unwrap();
+        let frozen = edit(
+            &group,
+            &["$.nodes[0].children[0]".to_owned()],
+            "lock",
+            "",
+            0,
+            0,
+        )
+        .unwrap();
+        assert!(edit(&frozen, &paths(&[0]), "delete", "", 0, 0).is_err());
+        assert!(super::super::remove_graph_node(&frozen, "$.nodes[0]").is_err());
     }
     #[test]
     fn rejects_ambiguous_or_reordering_selection() {

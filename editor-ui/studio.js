@@ -3,14 +3,14 @@
   const rail = document.createElement('nav');
   rail.id = 'insert-rail';
   rail.setAttribute('aria-label','添加元素');
-  const symbols = {text:'T',rect:'▭',progress:'▰',line:'╱',arrow:'➜',icon:'✧',image:'▧',video:'▷',polygon:'⬡'};
+  const symbols = {gauge:'◴',text:'T',rect:'▭',progress:'▰',line:'╱',arrow:'➜',icon:'✧',image:'▧',video:'▷',polygon:'⬡'};
   for (const option of graphAddType.options) {
     const button = document.createElement('button');
     const icon = document.createElement('b');
     icon.textContent = symbols[option.value] || '+';
     icon.setAttribute('aria-hidden','true');
     button.append(icon,option.textContent);
-    button.title = '添加' + option.textContent;
+    button.title = option.value==='gauge'?'打开仪表库':'添加' + option.textContent;
     button.onclick = () => {
       if (graphAddButton.disabled || blocked()) return;
       graphAddType.value = option.value;
@@ -30,6 +30,18 @@
   let prefs = {};
   try { prefs = JSON.parse(localStorage.getItem('studio.workspace.v1')) || {}; } catch {}
   if (typeof prefs !== 'object') prefs = {};
+  if (typeof prefs.bottom !== 'boolean') prefs.bottom = true;
+  const tabs = workspace.querySelector('.view-switch');
+  const inspectorHead = graphInspector.querySelector('.pane-bar');
+  const sourceHead = sourcePanel.querySelector('.pane-bar');
+  const canvasHead = workspace.querySelector('.canvas-toolbar');
+  const compact = matchMedia('(max-width:880px)');
+  function placeTabs() {
+    const parent = compact.matches ? canvasHead : editorView==='graph' ? inspectorHead : sourceHead;
+    if(tabs.parentElement!==parent)parent.append(tabs);
+  }
+  compact.addEventListener('change',placeTabs);
+  placeTabs();
   function view() {
     const bottom = prefs.bottom === true;
     document.documentElement.dataset.theme = prefs.light ? 'light' : 'dark';
@@ -38,7 +50,7 @@
     dock.textContent = bottom ? '移到左侧' : '移到底部';
     grip.setAttribute('aria-orientation', bottom ? 'horizontal' : 'vertical');
     workspace.style.setProperty('--rail', (Number(prefs.width) || 248) + 'px');
-    workspace.style.setProperty('--shelf', (Number(prefs.height) || 192) + 'px');
+    workspace.style.setProperty('--shelf', (Number(prefs.height) || 164) + 'px');
   }
   function persist() {
     try { localStorage.setItem('studio.workspace.v1', JSON.stringify(prefs)); } catch {}
@@ -119,7 +131,8 @@
         };
         item.prepend(toggle);
       }
-      return {node,item,parents,toggle,label:[node.id,node.kind,kindLabel(node.kind)].join(' ').toLowerCase()};
+      decorateLayer(item,node);
+      return {node,item,parents,toggle,label:[node.id,node.kind,kindLabel(node.kind),node.fields?.gauge?'仪表 '+GAUGE_STYLES[node.fields.gauge]:''].join(' ').toLowerCase()};
     });
     bindSelection(nodes, text);
     filter();
@@ -138,6 +151,7 @@
       document.querySelector('dialog[open]');
   }
   function sync(busy) {
+    placeTabs();
     if (generation !== documentGeneration) return;
     if (editorView !== 'graph' || modelText !== source.value) clearSelection();
     const text = source.value;
@@ -196,7 +210,21 @@
     clearSelection();
     const current = nodes.find(n => n.path === graphSelection);
     anchor = current?.path;
-    if (current?.kind === 'group') select([current]);
+    if(current && current.path.startsWith('$.nodes[')){
+      select([current]);
+      const locked=current.fields.locked||current.route?.some(p=>nodes.find(n=>n.path===p)?.fields.locked);
+      for(const field of graphProperties.querySelectorAll('input,textarea,select,button'))if(locked)field.disabled=true;
+      if(locked)for(const button of graphLayerActions.querySelectorAll('button'))button.disabled=true;
+      const copy=document.createElement('button');
+      copy.type='button'; copy.textContent='复制图层';
+      copy.onclick=()=>operate('copy',[current]);
+      graphProperties.append(copy);
+      if(current.fields.gauge&&!locked){
+        const swap=document.createElement('button');
+        swap.type='button';swap.textContent='仪表库 · 更换样式';swap.onclick=gallery;
+        graphProperties.prepend(swap);
+      }
+    }
   }
   function pick(node, event) {
     if (blocked() || modelText !== source.value) return true;
@@ -225,20 +253,25 @@
   function select(nodes) {
     selected = nodes;
     const many = selected.length > 1;
-    tools.hidden = false;
+    const singleGroup=!many&&nodes[0].kind==='group';
+    tools.hidden = !many&&!singleGroup;
+    tools.querySelector('.bulk').hidden=!many;
     graphProperties.hidden = many;
     graphLayerActions.hidden = many;
     arrange.hidden = !many;
     byId('selection-count').textContent = many ? '已选 ' + nodes.length + ' 个图层' : '图层组';
     byId('make-group').hidden = byId('clear-selection').hidden = !many;
-    byId('break-group').hidden = many;
+    byId('break-group').hidden = !singleGroup;
     for (const row of rows) row.item.querySelector('[data-node-path]').setAttribute('aria-pressed',String(nodes.includes(row.node)));
     if (many) {
+      graphLayerActions.hidden=true;
       marker = null; selectionPinned = false; hitRequest++;
+      boxes = []; draw();
       void measure();
     }
   }
   async function measure() {
+    if (selected.some(n=>n.fields.hidden||n.fields.locked||n.route?.some(p=>rows.some(r=>r.node.path===p&&(r.node.fields.locked||r.node.fields.hidden))))) {boxes=[];draw();return;}
     if (selected.length < 2 || frame?.revision !== revision || modelText !== source.value) return;
     const ticket = ++epoch, text = source.value, rev = revision;
     boxes = [];
@@ -257,9 +290,10 @@
       draw();
     } catch (error) { if (epoch === ticket) setNotice(errorMessage(error),true); }
   }
-  function batch(operation, offsets) {
-    if (blocked() || !selected.length || source.value !== modelText) return;
-    const chosen = selected.slice(), text = source.value, gen = documentGeneration;
+  function batch(operation, offsets, selection=selected) {
+    if (blocked() || !selection.length || source.value !== modelText) return;
+    if(operation==='delete' && selection.some(n=>n.fields.locked))return setNotice('选区含锁定图层，请先解锁',true);
+    const chosen = selection.slice(), text = source.value, gen = documentGeneration;
     const ids = new Set(rows.map(r => r.node.id));
     let count = 1;
     while (ids.has('group-' + count)) count++;
@@ -282,7 +316,7 @@
         const preview = schedulePreview(true);
         await refreshGraphModel();
         await preview;
-        if (operation === 'move' && modelText === draft && gen === documentGeneration) {
+        if (['move','lock','unlock','show','hide'].includes(operation) && modelText === draft && gen === documentGeneration) {
           const next = rows.map(r => r.node).filter(n => paths.includes(n.path));
           if (next.length === paths.length) select(next);
         }
@@ -318,8 +352,10 @@
   }
   for (const button of arrange.querySelectorAll('[data-arrange]')) button.onclick = () => arrangeBoxes(button.dataset.arrange);
   function outline() {
-    if (!boxes.length || editorView !== 'graph') return;
-    const {dx=0,dy=0,snapX,snapY} = gesture || {};
+    if(editorView!=='graph')return;
+    paintGuides();
+    if (!boxes.length) return;
+    const {dx=0,dy=0} = gesture || {};
     ctx.save();
     ctx.strokeStyle = '#5ce5bb'; ctx.lineWidth = 1;
     ctx.setLineDash([4,3]);
@@ -327,9 +363,6 @@
     ctx.setLineDash([]);
     const b = extent();
     ctx.strokeRect(b.x+dx,b.y+dy,b.width,b.height);
-    ctx.strokeStyle='#ff82cc';
-    if (snapX) ctx.strokeRect(240,0,0,480);
-    if (snapY) ctx.strokeRect(0,240,480,0);
     ctx.restore();
   }
   canvas.addEventListener('pointerdown', e => {
@@ -349,16 +382,16 @@
     const p=canvasPointFrom(e);
     if (!p) return;
     const g=gesture, b=g.b;
-    g.dx=p.x-g.p.x; g.dy=p.y-g.p.y;
-    const snap = byId('snap-selection').checked && !e.altKey;
-    const x=Math.round(240-b.x-b.width/2), y=Math.round(240-b.y-b.height/2);
-    g.snapX=snap && Math.abs(g.dx-x)<=4; g.snapY=snap && Math.abs(g.dy-y)<=4;
-    if (g.snapX) g.dx=x;
-    if (g.snapY) g.dy=y;
+    if(!g.dx&&!g.dy&&Math.hypot(p.x-g.p.x,p.y-g.p.y)<=2)return;
+    Object.assign(g,snapDelta(b,p.x-g.p.x,p.y-g.p.y,selected.map(n=>n.path),e.altKey,e.shiftKey));
     draw();
   },true);
   canvas.addEventListener('pointerup', e => {
     if (gesture?.pointer!==e.pointerId) return;
+    const point=canvasPointFrom(e);
+    if(point&&gesture.p&&(gesture.dx||gesture.dy||Math.abs(point.x-gesture.p.x)>2||Math.abs(point.y-gesture.p.y)>2)){
+      Object.assign(gesture,snapDelta(gesture.b,point.x-gesture.p.x,point.y-gesture.p.y,selected.map(n=>n.path),e.altKey,e.shiftKey));
+    }
     const {dx,dy}=gesture;
     gesture=null;
     draw();
@@ -369,14 +402,174 @@
   canvas.addEventListener('lostpointercapture',cancel);
   canvas.addEventListener('pointercancel',cancel);
   window.addEventListener('keydown', e=>{
+    if(document.querySelector('dialog[open]'))return;
     if (e.key==='Escape') { if (gesture) cancel(); else if (selected.length>1) byId('clear-selection').click(); }
+    if(editorView==='graph' && selected.length && !blocked() && !e.target.closest?.('input,textarea,select,[contenteditable]')){
+      if(e.ctrlKey && e.key.toLowerCase()==='d'){e.preventDefault();operate('copy',selected);return;}
+      if(e.key==='Delete' && selected.length>1){e.preventDefault();operate('delete',selected);return;}
+    }
     if (editorView!=='graph' || blocked() || !e.ctrlKey || e.key.toLowerCase()!=='g') return;
     e.preventDefault();
     if (selected.length>1 && !e.shiftKey) batch('group');
-    else if (selected.length===1 && e.shiftKey) batch('ungroup');
+    else if (selected.length===1 && selected[0].kind==='group' && e.shiftKey) batch('ungroup');
   });
 
+  const galleryDialog = byId('gauge-gallery');
+  let gaugeStyle = 'ticks';
+  function gallery() {
+    if (blocked() || editorView !== 'graph') return;
+    const current = rows.find(r=>r.node.path===graphSelection)?.node;
+    const replace = current?.fields?.gauge && !current.fields.locked && selected.length<2;
+    byId('replace-gauge').hidden = !replace;
+    gaugeStyle = replace ? current.fields.gauge : 'ticks';
+    const cards=byId('gauge-cards');
+    cards.replaceChildren();
+    for(const [style,label] of Object.entries(GAUGE_STYLES)) {
+      const card=document.createElement('button'), sample=document.createElement('canvas');
+      sample.width=300; sample.height=176;
+      const c=sample.getContext('2d');
+      c.translate(150,91);
+      const mint='#5ce5bb',grey='#364554',start=-222,span=264;
+      const rad=d=>d*Math.PI/180;
+      function arc(r,w,part,color){
+        c.beginPath();c.arc(0,0,r,rad(start),rad(start+span*part));c.strokeStyle=color;c.lineWidth=w;c.stroke();
+      }
+      if (['arc','double','needle'].includes(style)) {
+        arc(74,8,1,grey);arc(74,8,.63,mint);
+        if(style==='double'){arc(62,4,1,grey);arc(62,4,.63,mint);}
+      }
+      const ticks=style==='bars'?24:48;
+      for(let i=0;i<ticks;i++){
+        c.fillStyle=i/ticks<.63?mint:grey;
+        c.save();
+        if(style==='bars')c.fillRect(-108+i*9,-15,7,30);
+        else {
+          c.rotate(rad(-132+span*i/ticks));
+          if(style==='dots'){c.beginPath();c.arc(0,-72,2.9,0,2*Math.PI);c.fill();}
+          else if(style==='ticks')c.fillRect(-2,-78,4,i%5?9:16);
+          else if(style!=='double')c.fillRect(-.8,-65,1.6,5);
+        }
+        c.restore();
+      }
+      if(style==='needle'){c.rotate(rad(-132+span*.63));c.fillStyle=mint;c.fillRect(-1.6,-62,3.2,62);c.beginPath();c.arc(0,0,5,0,Math.PI*2);c.fill();}
+      card.append(sample,label);
+      card.setAttribute('aria-pressed',String(style===gaugeStyle));
+      card.onclick=()=>{
+        gaugeStyle=style;
+        for(const b of cards.children)b.setAttribute('aria-pressed',String(b===card));
+      };
+      cards.append(card);
+    }
+    galleryDialog.showModal();
+  }
+  byId('close-gallery').onclick=()=>galleryDialog.close();
+  for(const replace of [true,false]){
+    byId(replace?'replace-gauge':'add-gauge').onclick=()=>{
+      galleryDialog.close();
+      if(blocked())return;
+      const path=graphSelection;
+      const next='$.nodes['+rows.filter(r=>r.node.depth===0).length+']';
+      void queueGraphEdit(async()=>{
+        try{
+          if(replace)await applyGraphEdit(COMMAND.graphUpdate,{nodePath:path,key:'gauge',value:gaugeStyle},path);
+          else await applyGraphEdit(COMMAND.graphAdd,{kind:'gauge-'+gaugeStyle},next);
+          locate();
+          setNotice('仪表已更新 · 仅修改草稿');
+        }catch(e){setNotice(errorMessage(e),true)}
+      });
+    };
+  }
+  let targets={},targetRevisionId=-1;
+  async function loadTargets(text,ticket){
+    try{
+      const result=await invoke('editor_snap_boxes',{text});
+      if(ticket===revision && source.value===text){
+        targets=result||{};targetRevisionId=ticket;
+      }
+    }catch{targets={};}
+  }
+  for(const name of ['snap-selection','guide-lines']){
+    const button=byId(name);
+    button.onclick=()=>{
+      button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true'));
+      draw();
+    };
+  }
+  function snapDelta(b,dx,dy,excluded,alt,shift){
+    const lines=[];
+    const enabled=byId('snap-selection').getAttribute('aria-pressed')==='true';
+    const others=targetRevisionId===revision?Object.entries(targets).filter(([path,r])=>
+      validBounds(r)&&!excluded.some(key=>key===path||path.startsWith(key+'.children['))):[];
+    const horizontal=Math.abs(dx)>=Math.abs(dy);
+    function axis(k,size,d){
+      if(shift&&horizontal!==(k==='x'))return 0;
+      if(alt)return d;
+      const candidates=[240,0,480];
+      for(const [,r] of others)candidates.push(r[k],r[k]+r[size]/2,r[k]+r[size]);
+      let best=enabled?Math.min(8,5*480/Math.max(1,canvas.getBoundingClientRect().width)):.51;
+      let result=d,guide;
+      for(const t of candidates){
+        if(t<0||t>480)continue;
+        for(const f of [.5,0,1]){
+          const diff=t-(b[k]+b[size]*f+d);
+          if(Math.abs(diff)<best){
+            best=Math.abs(diff);result=enabled?Math.round(d+diff):d;guide=t;
+          }
+        }
+      }
+      if(guide!==undefined)lines.push([k,guide]);
+      return result;
+    }
+    return {dx:axis('x','width',dx),dy:axis('y','height',dy),lines};
+  }
+  function snapPoint(state,point){
+    if(state.mode!=='move'||!validBounds(state.startBounds))return point;
+    const dx=point.x-state.from.x,dy=point.y-state.from.y;
+    if(Math.max(Math.abs(dx),Math.abs(dy))<=2){state.lines=[];return point;}
+    const match=snapDelta(state.startBounds,dx,dy,[state.nodePath],state.noSnap,state.axisLock);
+    state.lines=match.lines;
+    return {x:state.from.x+match.dx,y:state.from.y+match.dy};
+  }
+  function paintGuides(){
+    if(byId('guide-lines').getAttribute('aria-pressed')!=='true')return;
+    ctx.save();ctx.strokeStyle='#ff83c8';ctx.lineWidth=1.3;ctx.setLineDash([5,3]);
+    for(const [axis,v] of (gesture||dragState)?.lines||[]){
+      ctx.beginPath();ctx.moveTo(axis==='x'?v:0,axis==='y'?v:0);
+      ctx.lineTo(axis==='x'?v:480,axis==='y'?v:480);ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function operate(operation,nodes){
+    if(blocked()||!nodes.length)return;
+    if(operation==='delete'&&nodes.some(n=>n.fields.locked))return setNotice('请先解锁后再删除',true);
+    if(operation==='delete'&&!window.confirm('删除选中的 '+nodes.length+' 个图层及其子层？仅修改草稿，可撤销。'))return;
+    batch(operation,null,nodes);
+  }
+  for(const button of tools.querySelectorAll('[data-bulk]')){
+    button.onclick=()=>operate(button.dataset.bulk,selected);
+  }
+  function decorateLayer(item,node){
+    if(!node.path.startsWith('$.nodes['))return;
+    if(node.fields?.gauge){
+      item.querySelector('.layer-glyph').textContent='◴';
+      item.querySelector('[data-node-path]').title=GAUGE_STYLES[node.fields.gauge]+' · '+node.id;
+    }
+    for(const key of ['locked','hidden']){
+      const button=document.createElement('button'),active=!!node.fields?.[key];
+      const op=key==='locked'?(active?'unlock':'lock'):(active?'show':'hide');
+      button.type='button';button.className='layer-flag';
+      button.title=({unlock:'解锁',lock:'锁定',show:'显示',hide:'隐藏'})[op]+ ' · '+node.id;
+      button.setAttribute('aria-label',button.title);button.setAttribute('aria-pressed',String(active));
+      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      svg.setAttribute('viewBox','0 0 24 24');
+      const path=document.createElementNS(svg.namespaceURI,'path');
+      path.setAttribute('d',key==='locked'?'M5 10H19V21H5ZM8 10V7A4 4 0 0 1 16 7'+(active?'V10':''):'M2 12Q12 -2 22 12Q12 26 2 12ZM15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12'+(active?'M3 3L21 21':''));
+      svg.append(path);button.append(svg);
+      button.onclick=()=>operate(op,[node]);item.append(button);
+    }
+  }
+
   view();
-  window.studio = { reset, begin, sync, layers, filter, pick, outline, measure, moving: () => !!gesture };
+  window.studio = { gallery, loadTargets, snapPoint, reset, begin, sync, layers, filter, pick, outline, measure, moving: () => !!gesture };
   if (openedPath) { begin(); updateDocumentState(); if (editorView === 'graph') void refreshGraphModel(); }
 })();

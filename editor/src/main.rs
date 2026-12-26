@@ -691,13 +691,24 @@ fn node_source_value(node: &Node) -> serde_json::Value {
         NodeKind::Polygon{points,color}=>serde_json::json!({"type":"polygon","points":points,"color":color_hex(*color)}),
         NodeKind::Image{path,width,height,fit}=>serde_json::json!({"type":"image","path":path,"width":width,"height":height,"fit":format!("{fit:?}").to_lowercase()}),
         NodeKind::Video{path,width,height,fit}=>serde_json::json!({"type":"video","path":path,"width":width,"height":height,"fit":format!("{fit:?}").to_lowercase()}),
-        NodeKind::Progress{width,height,value,data,min,max,color,background,fallback,radius,direction}=>serde_json::json!({"type":"progress","width":width,"height":height,"value":value,"data":data,"min":min,"max":max,"color":color_hex(*color),"background":background.map(color_hex),"fallback":fallback,"radius":radius,"direction":format!("{direction:?}").to_lowercase()}),
+        NodeKind::Progress{width,height,value,data,min,max,color,background,fallback,radius,direction,..}=>serde_json::json!({"type":"progress","width":width,"height":height,"value":value,"data":data,"min":min,"max":max,"color":color_hex(*color),"background":background.map(color_hex),"fallback":fallback,"radius":radius,"direction":format!("{direction:?}").to_lowercase()}),
         NodeKind::Line{x2,y2,width,color}=>serde_json::json!({"type":"line","x2":x2,"y2":y2,"width":width,"color":color_hex(*color)}),
         NodeKind::Arrow{direction,width,height,color}=>serde_json::json!({"type":"arrow","direction":format!("{direction:?}").to_lowercase(),"width":width,"height":height,"color":color_hex(*color)}),
         NodeKind::Icon{name,size,color}=>serde_json::json!({"type":"icon","name":name,"size":size,"color":color_hex(*color)}),
         NodeKind::Group{children}=>serde_json::json!({"type":"group","children":children.iter().map(node_source_value).collect::<Vec<_>>()}),
         NodeKind::Fragment{reference,..}=>serde_json::json!({"type":"fragment","ref":reference}),
     };
+    if let NodeKind::Progress{gauge:Some(spec),..}=&node.kind {
+        value["gauge"]=serde_json::json!(spec.style);
+        value["startAngle"]=serde_json::json!(spec.start);
+        value["endAngle"]=serde_json::json!(spec.end);
+        value["thickness"]=serde_json::json!(spec.thickness);
+        value["ticks"]=serde_json::json!(spec.ticks);
+        value["warning"]=serde_json::json!(spec.warning);
+        value["alertColor"]=serde_json::json!(color_hex(spec.alert));
+    }
+    if node.hidden {value["hidden"]=true.into();}
+    if node.locked {value["locked"]=true.into();}
     value["id"]=serde_json::json!(node.id);value["x"]=serde_json::json!(node.x);value["y"]=serde_json::json!(node.y);value
 }
 
@@ -773,7 +784,8 @@ fn remove_object_member(object: &str, start: usize, end: usize) -> String {
 
 fn update_graph_property(text:&str,path:&str,key:&str,value:Option<&serde_json::Value>)->Result<String,String>{
     let index=EditorHitIndex::parse(text).map_err(|e|e.to_string())?;let node=find_node(&index.report().config.nodes,path).ok_or("元素已不存在")?;let path=node.source_path.clone();
-    let allowed=match node_kind_name(&node.kind){"text"=>matches!(key,"x"|"y"|"text"|"data"|"unit"|"fallback"|"size"|"width"|"color"|"font"|"align"|"anchor"|"precision"|"labels"),"rect"=>matches!(key,"x"|"y"|"width"|"height"|"color"),"polygon"=>matches!(key,"x"|"y"|"points"|"color"),"image"|"video"=>matches!(key,"x"|"y"|"path"|"width"|"height"|"fit"),"progress"=>matches!(key,"x"|"y"|"width"|"height"|"value"|"data"|"min"|"max"|"color"|"background"|"fallback"|"radius"|"direction"),"line"=>matches!(key,"x"|"y"|"x2"|"y2"|"width"|"color"),"arrow"=>matches!(key,"x"|"y"|"direction"|"width"|"height"|"color"),"icon"=>matches!(key,"x"|"y"|"name"|"size"|"color"),"group"|"fragment"=>matches!(key,"x"|"y"),_=>false};
+    if selection::protected(&index,&path) && !matches!(key,"hidden"|"locked"){return Err("请先解锁图层".into())}
+    let allowed=matches!(key,"hidden"|"locked") || match node_kind_name(&node.kind){"text"=>matches!(key,"x"|"y"|"text"|"data"|"unit"|"fallback"|"size"|"width"|"color"|"font"|"align"|"anchor"|"precision"|"labels"),"rect"=>matches!(key,"x"|"y"|"width"|"height"|"color"),"polygon"=>matches!(key,"x"|"y"|"points"|"color"),"image"|"video"=>matches!(key,"x"|"y"|"path"|"width"|"height"|"fit"),"progress"=>matches!(key,"gauge"|"ticks"|"thickness"|"startAngle"|"endAngle"|"warning"|"alertColor"|"x"|"y"|"width"|"height"|"value"|"data"|"min"|"max"|"color"|"background"|"fallback"|"radius"|"direction"),"line"=>matches!(key,"x"|"y"|"x2"|"y2"|"width"|"color"),"arrow"=>matches!(key,"x"|"y"|"direction"|"width"|"height"|"color"),"icon"=>matches!(key,"x"|"y"|"name"|"size"|"color"),"group"|"fragment"=>matches!(key,"x"|"y"),_=>false};
     if !allowed{return Err("该节点不支持此属性".into());}let span=index.span(&path).ok_or("元素源范围缺失")?;let object=text.get(span.start.byte..span.end.byte).ok_or("元素源范围无效")?;
     let keys=decoded_object_keys(object,object);if keys.iter().filter(|k|k.as_str()==key).count()>1{return Err("重复属性无法安全更新".into());}
     let encoded=value.map(serde_json::to_string).transpose().map_err(|e|e.to_string())?;
@@ -781,7 +793,7 @@ fn update_graph_property(text:&str,path:&str,key:&str,value:Option<&serde_json::
     let mut out=text.to_owned();out.replace_range(span.start.byte..span.end.byte,&updated);let report=config::parse_jsonc(&out).map_err(|e|e.to_string())?;if let Some(d)=report.diagnostics.first(){return Err(d.to_string());}Ok(out)
 }
 
-fn remove_graph_node(text:&str,path:&str)->Result<String,String>{let index=EditorHitIndex::parse(text).map_err(|e|e.to_string())?;let node=find_node(&index.report().config.nodes,path).ok_or("元素已不存在")?;let path=node.source_path.clone();if path.starts_with("$.fragments"){return Err("共享片段定义被多个实例引用，请在 JSONC 中编辑".into());}let span=index.span(&path).ok_or("元素范围缺失")?;let bytes=text.as_bytes();let mut start=span.start.byte;let mut end=span.end.byte;let mut next=end;while next<bytes.len()&&bytes[next].is_ascii_whitespace(){next+=1;}if bytes.get(next)==Some(&b','){end=next+1;}else{while start>0&&bytes[start-1].is_ascii_whitespace(){start-=1;}if start>0&&bytes[start-1]==b','{start-=1;}}let mut out=text.to_owned();out.replace_range(start..end,"");let checked=EditorHitIndex::parse(&out).map_err(|e|e.to_string())?;if let Some(d)=checked.report().diagnostics.first(){return Err(d.to_string());}Ok(out)}
+fn remove_graph_node(text:&str,path:&str)->Result<String,String>{let index=EditorHitIndex::parse(text).map_err(|e|e.to_string())?;if selection::protected(&index,path){return Err("请先解锁图层".into())}let node=find_node(&index.report().config.nodes,path).ok_or("元素已不存在")?;if selection::has_locked_child(node){return Err("组内包含锁定图层，请先解锁".into())}let path=node.source_path.clone();if path.starts_with("$.fragments"){return Err("共享片段定义被多个实例引用，请在 JSONC 中编辑".into());}let span=index.span(&path).ok_or("元素范围缺失")?;let bytes=text.as_bytes();let mut start=span.start.byte;let mut end=span.end.byte;let mut next=end;while next<bytes.len()&&bytes[next].is_ascii_whitespace(){next+=1;}if bytes.get(next)==Some(&b','){end=next+1;}else{while start>0&&bytes[start-1].is_ascii_whitespace(){start-=1;}if start>0&&bytes[start-1]==b','{start-=1;}}let mut out=text.to_owned();out.replace_range(start..end,"");let checked=EditorHitIndex::parse(&out).map_err(|e|e.to_string())?;if let Some(d)=checked.report().diagnostics.first(){return Err(d.to_string());}Ok(out)}
 
 fn background_media_info(node: &Node) -> Option<serde_json::Value> {
     let (kind, path) = match &node.kind {
@@ -873,6 +885,7 @@ fn sibling_nodes<'a>(nodes:&'a [Node],path:&str)->Option<&'a [Node]>{
 }
 
 fn reorder_graph_node(text:&str,path:&str,direction:&str)->Result<String,String>{
+    if selection::protected(&EditorHitIndex::parse(text).map_err(|e|e.to_string())?,path){return Err("请先解锁图层".into())}
     if path.starts_with("$.fragments"){return Err("共享片段定义被多个实例引用，请在 JSONC 中编辑".into());}
     if !matches!(direction,"up"|"down"|"top"|"bottom"){return Err("不支持的层级调整方向".into());}
     let initial=EditorHitIndex::parse(text).map_err(|e|e.to_string())?;
@@ -922,14 +935,23 @@ fn last_significant_byte(inner:&str)->Option<u8>{
     last
 }
 
-fn add_graph_node(text:&str,kind:&str)->Result<String,String>{let value=match kind{"text"=>serde_json::json!({"id":"new-text","type":"text","x":40,"y":40,"text":"新文字","size":20,"color":"#FFFFFF"}),"rect"=>serde_json::json!({"id":"new-rect","type":"rect","x":40,"y":40,"width":80,"height":48,"color":"#73DAFF"}),"progress"=>serde_json::json!({"id":"new-progress","type":"progress","x":40,"y":40,"width":100,"height":8,"value":50,"color":"#73DAFF"}),"line"=>serde_json::json!({"id":"new-line","type":"line","x":40,"y":40,"x2":100,"y2":0,"color":"#FFFFFF"}),"arrow"=>serde_json::json!({"id":"new-arrow","type":"arrow","x":40,"y":40,"direction":"right","width":40,"height":24,"color":"#FFFFFF"}),"icon"=>serde_json::json!({"id":"new-icon","type":"icon","x":40,"y":40,"name":"cpu","size":24,"color":"#FFFFFF"}),"image"=>serde_json::json!({"id":"new-image","type":"image","x":40,"y":40,"path":"assets/image.png","width":64,"height":64,"fit":"contain"}),"video"=>serde_json::json!({"id":"new-video","type":"video","x":40,"y":40,"path":"assets/video.mp4","width":64,"height":64,"fit":"contain"}),"polygon"=>serde_json::json!({"id":"new-polygon","type":"polygon","x":40,"y":40,"points":[[0,0],[48,0],[24,40]],"color":"#FFFFFF"}),_=>return Err("不支持的节点类型".into())};
+fn add_graph_node(text:&str,kind:&str)->Result<String,String>{
+    if let Some(style)=kind.strip_prefix("gauge-") {
+        let bars=style=="bars";
+        let value=serde_json::json!({"type":"progress","id":"gauge","gauge":style,
+            "width":if bars{200}else{380},"height":if bars{32}else{380},
+            "ticks":if bars{24}else{64},"thickness":if bars{26}else{12},
+            "value":56,"color":"#5CE5BB","background":"#354152"});
+        return insert_graph_node(text,kind,value);
+    }
+    let value=match kind{"text"=>serde_json::json!({"id":"new-text","type":"text","x":40,"y":40,"text":"新文字","size":20,"color":"#FFFFFF"}),"rect"=>serde_json::json!({"id":"new-rect","type":"rect","x":40,"y":40,"width":80,"height":48,"color":"#73DAFF"}),"progress"=>serde_json::json!({"id":"new-progress","type":"progress","x":40,"y":40,"width":100,"height":8,"value":50,"color":"#73DAFF"}),"line"=>serde_json::json!({"id":"new-line","type":"line","x":40,"y":40,"x2":100,"y2":0,"color":"#FFFFFF"}),"arrow"=>serde_json::json!({"id":"new-arrow","type":"arrow","x":40,"y":40,"direction":"right","width":40,"height":24,"color":"#FFFFFF"}),"icon"=>serde_json::json!({"id":"new-icon","type":"icon","x":40,"y":40,"name":"cpu","size":24,"color":"#FFFFFF"}),"image"=>serde_json::json!({"id":"new-image","type":"image","x":40,"y":40,"path":"assets/image.png","width":64,"height":64,"fit":"contain"}),"video"=>serde_json::json!({"id":"new-video","type":"video","x":40,"y":40,"path":"assets/video.mp4","width":64,"height":64,"fit":"contain"}),"polygon"=>serde_json::json!({"id":"new-polygon","type":"polygon","x":40,"y":40,"points":[[0,0],[48,0],[24,40]],"color":"#FFFFFF"}),_=>return Err("不支持的节点类型".into())};
     insert_graph_node(text, kind, value)
 }
 
 fn insert_graph_node(text: &str, kind: &str, value: serde_json::Value) -> Result<String, String> {
     let parsed=EditorHitIndex::parse(text).map_err(|e|e.to_string())?;let nodes=&parsed.report().config.nodes;let base=value["id"].as_str().ok_or("默认 ID 缺失")?.to_owned();let mut ids=std::collections::BTreeSet::new();collect_graph_ids(nodes,&mut ids);for definition in parsed.report().config.fragments.values(){collect_graph_ids(definition,&mut ids);}let mut id=base.clone();let mut suffix=2;while ids.contains(&id){id=format!("{base}-{suffix}");suffix+=1;}let mut value=value;value["id"]=serde_json::json!(id);
     let (cx,cy)=parsed.report().config.mask.map_or((240.0,240.0),|m|(m.x,m.y));
-    let (fw,fh)=match kind{"text"=>(96.0,24.0),"rect"=>(80.0,48.0),"progress"=>(100.0,8.0),"line"=>(100.0,0.0),"arrow"=>(40.0,24.0),"icon"=>(24.0,24.0),"image"|"video"=>(64.0,64.0),"polygon"=>(48.0,40.0),_=>(0.0,0.0)};
+    let (fw,fh)=match kind{"gauge-bars"=>(200.0,32.0),s if s.starts_with("gauge-")=>(380.0,380.0),"text"=>(96.0,24.0),"rect"=>(80.0,48.0),"progress"=>(100.0,8.0),"line"=>(100.0,0.0),"arrow"=>(40.0,24.0),"icon"=>(24.0,24.0),"image"|"video"=>(64.0,64.0),"polygon"=>(48.0,40.0),_=>(0.0,0.0)};
     let bottom=kind=="text";
     if bottom{value["anchor"]=serde_json::json!("bottom");}
     let nx=(cx-fw/2.0).round();
@@ -2195,7 +2217,7 @@ fn editor_graph_background(state:State<'_,AppState>,path:String,text:String,node
 mod selection;
 
 #[tauri::command]
-fn editor_graph_selection(state: State<'_, AppState>, path: String, text: String,
+async fn editor_graph_selection(state: State<'_, AppState>, path: String, text: String,
     paths: Vec<String>, operation: String, name: String, dx: i32, dy: i32) -> Result<String, String> {
     {
         let guard = state.0.lock().map_err(|e| e.to_string())?;
@@ -2203,7 +2225,7 @@ fn editor_graph_selection(state: State<'_, AppState>, path: String, text: String
             return Err("图形编辑文档已切换".into());
         }
     }
-    selection::edit(&text, &paths, &operation, &name, dx, dy)
+    tauri::async_runtime::spawn_blocking(move || selection::edit(&text, &paths, &operation, &name, dx, dy)).await.map_err(|e|e.to_string())?
 }
 
 #[tauri::command]
@@ -2217,6 +2239,38 @@ fn editor_graph_delete(state:State<'_,AppState>,path:String,text:String,node_pat
 
 #[tauri::command]
 fn editor_graph_reorder(state:State<'_,AppState>,path:String,text:String,node_path:String,direction:String)->Result<String,String>{let guard=state.0.lock().map_err(|e|e.to_string())?;let doc=guard.active().ok_or("请先打开配置")?;if doc.document().path!=path{return Err("图形编辑文档已切换".into());}reorder_graph_node(&text,&node_path,&direction)}
+
+/// One layout pass per valid preview. No read of external assets or device state.
+#[tauri::command]
+async fn editor_snap_boxes(app: AppHandle, text: String)
+    -> Result<std::collections::BTreeMap<String,editor_hit::PixelBounds>,String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let snapshot = {
+            let state = app.state::<AppState>();
+            let guard = state.0.lock().map_err(|e| e.to_string())?;
+            guard.active().and_then(|doc|doc.matching_preview(&text)).cloned()
+        };
+        let mut boxes = std::collections::BTreeMap::new();
+        if let Some(snap) = snapshot {
+            let telemetry = snap.telemetry();
+            let hit = snap.index.rendered_with_videos(&telemetry,&snap.images,&snap.videos);
+            let mut pending = vec![(snap.index.report().config.nodes.as_slice(), [0.0,0.0])];
+            while let Some((nodes,base)) = pending.pop(){
+                for n in nodes.iter().filter(|n|!n.hidden) {
+                    let origin = [base[0]+n.x,base[1]+n.y];
+                    match &n.kind {
+                        NodeKind::Group{children} => pending.push((children,origin)),
+                        NodeKind::Fragment{..} => continue,
+                        _ => if let Some(b) = hit.layout_bounds(n,origin){
+                            boxes.insert(n.source_path.clone(),b);
+                        }
+                    }
+                }
+            }
+        }
+        Ok(boxes)
+    }).await.map_err(|e|e.to_string())?
+}
 
 #[tauri::command]
 async fn editor_hit_test(
@@ -3364,6 +3418,7 @@ fn main() {
             editor_graph_reorder,
             editor_preview_frame,
             editor_preview_live,
+            editor_snap_boxes,
             editor_hit_test,
             editor_stream_start,
             editor_login_startup_setting,

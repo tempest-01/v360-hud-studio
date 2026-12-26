@@ -521,7 +521,7 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#08
  .workspace[data-view=jsonc][data-dock] { grid-template-columns:190px minmax(0,1fr) minmax(315px,42%); }
  .workspace[data-dock=bottom][data-view=graph] {
   grid-template-columns:minmax(0,1fr) clamp(245px,25vw,380px);
-  grid-template-rows:minmax(0,1fr) clamp(165px,var(--shelf),45%);
+  grid-template-rows:minmax(0,1fr) clamp(155px,var(--shelf),45%);
   grid-template-areas:"canvas inspector" "layers inspector";
  }
  .workspace[data-dock=bottom][data-view=graph] .layer-pane {
@@ -580,4 +580,88 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#08
  }
  .workspace[data-view=graph] .graph-toolbar {display:none}
  [data-dock=bottom] .layer-browser {grid-row:1/3;padding-top:9px}
+}
+
+/* Studio workspace · alpha 2 */
+:root {font-size:13px;--panel:#191c22;--stage:#101318;--accent:#5ce5bb}
+.brand-bar {min-height:49px;padding-block:6px}
+.brand h1 {font-size:18px;letter-spacing:-.4px}
+.brand h1::after {content:"0.5";font-size:11px;color:var(--accent);background:var(--selected);padding:3px 7px;margin-left:10px;border-radius:5px}
+.workflow-group {padding-block:6px}
+#stream-settings[open] {z-index:12}
+#theme {color:var(--accent);background:var(--selected)}
+#stream-start:not(:disabled) {background:var(--accent);color:#0b3026;border:0;font-weight:700}
+[data-theme=light] #stream-start:not(:disabled) {color:white}
+#insert-rail {scrollbar-width:thin}
+#insert-rail button:first-child {background:var(--selected);color:var(--accent)}
+.magnet-tools {display:flex;gap:4px;margin-left:auto}
+.magnet-tools button {font-size:12px;min-height:28px;padding:4px 8px;border:1px solid transparent}
+.magnet-tools button[aria-pressed=true] {color:var(--accent);background:var(--selected)}
+.canvas-toolbar {flex-wrap:wrap;gap:6px}
+#graph-nodes .layer-flag {width:22px;min-height:24px;padding:2px;justify-content:center;flex:none;color:var(--muted);opacity:.65}
+#graph-nodes .layer-flag svg {width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
+#graph-nodes .layer-flag:hover,#graph-nodes .layer-flag[aria-pressed=true] {opacity:1;color:var(--accent);background:var(--selected);border:0;box-shadow:none}
+#graph-nodes li {border:1px solid transparent;border-radius:8px}
+#graph-nodes li:has([data-node-path][aria-pressed=true]) {background:var(--selected);border-color:var(--accent)}
+#graph-nodes button[data-node-path][aria-pressed=true] {border-color:transparent;box-shadow:none;background:transparent}
+#graph-nodes li:has([title^="显示 ·"]) .layer-name {opacity:.5}
+#graph-properties input[type=range] {padding:0;height:16px;min-height:16px;border:0;accent-color:var(--accent)}
+#graph-properties>button {margin:10px 10px 0;color:var(--accent)}
+#selection-tools {flex:none;max-height:100%;overflow:auto}
+#selection-tools:has(#arrange:not([hidden])) {flex:1}
+#gauge-gallery {width:min(665px,94vw);max-height:94vh;overflow:auto;padding:22px;border-radius:15px;background:var(--panel);color:var(--text)}
+.gallery-header,.gallery-actions {display:flex;justify-content:space-between;align-items:center;gap:10px}
+.gallery-header h2 {font-size:17px}
+#gauge-cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
+#gauge-cards button {padding:9px;border-radius:10px}
+#gauge-cards button[aria-pressed=true] {border-color:var(--accent);color:var(--accent);background:var(--selected)}
+#gauge-cards canvas {width:100%;display:block;border-radius:7px;background:#10151c;margin-bottom:7px}
+.gallery-actions button {flex:1}
+@media(min-width:881px) {
+ .inspector-pane>.pane-bar,.source-pane>.pane-bar {padding:12px;min-height:60px}
+ .inspector-pane>.pane-bar h2,.source-pane>.pane-bar h2,.source-pane>.pane-bar .secondary {display:none}
+ .view-switch {display:flex;flex:1;padding:4px;gap:3px;background:var(--page);border-radius:10px}
+ .view-switch button {flex:1;border:0;border-radius:7px;padding:4px 8px;min-height:30px}
+ .view-switch button[aria-pressed=true] {background:var(--selected);color:var(--accent)}
+ [data-dock=bottom] #graph-nodes {grid-template-rows:1fr;grid-auto-columns:125px;gap:8px;padding:7px 10px;align-items:center}
+ [data-dock=bottom] #graph-nodes li:not([hidden]) {display:grid;grid-template-columns:1fr auto auto;position:relative;background:var(--field);height:66px;padding:4px;align-content:start}
+ [data-dock=bottom] #graph-nodes li:has([data-node-path][aria-pressed=true]) {background:var(--selected)}
+ [data-dock=bottom] #graph-nodes button[data-node-path] {grid-column:1/4;grid-row:1;display:grid;gap:2px;padding:0;height:55px;width:100%;align-items:center}
+ [data-dock=bottom] #graph-nodes .layer-name {font-size:12px;max-width:103px}
+ [data-dock=bottom] #graph-nodes .layer-flag {position:absolute;top:5px;right:5px}
+ [data-dock=bottom] #graph-nodes .layer-flag:nth-last-child(2){right:27px}
+ [data-dock=bottom] #graph-nodes .fold {z-index:1;position:absolute;left:28px;top:0}
+ [data-dock=bottom] .graph-background-hint {display:none}
+ .workspace[data-view=jsonc][data-dock] {grid-template-columns:165px minmax(0,1fr) minmax(335px,43%)}
+}
+@media(max-width:1099px) {
+ .canvas-toolbar h2 small,.brand-bar .device-detail {display:none}
+ .canvas-toolbar {height:auto;padding:5px}
+ .magnet-tools button {padding:2px 4px}
+}
+@media(max-width:880px) {
+ .canvas-toolbar h2 {display:none}
+ .view-switch button {font-size:11px;padding:3px}
+}
+
+#gauge-gallery {max-width:94vw}
+#graph-nodes .layer-flag[aria-pressed=true] {box-shadow:none}
+#graph-properties .secondary {padding:8px 12px}
+#graph-properties .graph-property-group input[type=range] {cursor:ew-resize}
+#graph-nodes [data-node-path] .layer-glyph {text-align:left}
+@media(min-width:1100px) and (min-height:660px) {
+ [data-dock=bottom] #graph-nodes {padding-top:2px;align-items:start}
+ [data-dock=bottom] #graph-nodes button[data-node-path] {justify-items:start}
+ [data-dock=bottom] #graph-editor {grid-template-columns:minmax(0,1fr) 145px}
+ [data-dock=bottom] .layer-browser {padding:9px 0 2px;gap:6px}
+ [data-dock=bottom] .layer-heading {max-width:none}
+ [data-dock=bottom] #layer-query {max-width:300px}
+ [data-dock=bottom] .layer-heading::after {content:"Ctrl 多选 · Shift 连选";margin-left:auto;color:var(--dim);font-size:11px;white-space:nowrap}
+ [data-dock=bottom] .canvas-status {padding:5px 10px}
+ [data-dock=bottom] #canvas-hint {display:none}
+ [data-dock=bottom] .graph-background-actions button {flex:auto}
+ [data-dock=bottom] .graph-background {gap:7px}
+ .brand-bar {padding-inline:16px}
+ .brand-mark {width:30px;height:30px}
+ .brand-caption {letter-spacing:.3px}
 }

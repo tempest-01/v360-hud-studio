@@ -292,7 +292,7 @@ impl Ink {
 fn is_dynamic(kind: &NodeKind) -> bool {
     matches!(
         kind,
-        NodeKind::Text { .. } | NodeKind::Progress { data: Some(_), .. }
+        NodeKind::Text { .. } | NodeKind::Progress { gauge:Some(_), .. } | NodeKind::Progress { data: Some(_), .. }
     )
 }
 
@@ -370,6 +370,7 @@ impl<'a> RenderedHits<'a, '_> {
         let mut ancestors = Vec::with_capacity(route.len());
         for source_path in route {
             let node = nodes.iter().find(|node| node.source_path == *source_path)?;
+            if node.hidden {return None;}
             let origin = [parent_origin[0] + node.x, parent_origin[1] + node.y];
             let fragment = match &node.kind {
                 NodeKind::Group { children } => {
@@ -391,6 +392,7 @@ impl<'a> RenderedHits<'a, '_> {
             parent_origin = origin;
         }
         let node = nodes.iter().find(|node| node.source_path == path)?;
+        if node.hidden {return None;}
         let origin = [parent_origin[0] + node.x, parent_origin[1] + node.y];
         let span = self.index.span(&node.source_path)?;
         Some(NodeHit {
@@ -545,6 +547,7 @@ impl<'a> RenderedHits<'a, '_> {
         depth: &mut usize,
     ) -> Option<NodeHit<'a>> {
         for node in nodes.iter().rev() {
+            if node.hidden || node.locked { continue; }
             let origin = [parent_origin[0] + node.x, parent_origin[1] + node.y];
             let container = match &node.kind {
                 NodeKind::Group { children } => Some((children, None)),
@@ -566,7 +569,7 @@ impl<'a> RenderedHits<'a, '_> {
                 if hit.is_some() {
                     return hit;
                 }
-            } else if (if layout {
+            } else if (if layout && !matches!(node.kind,NodeKind::Progress{gauge:Some(_),..}) {
                 self.layout_bounds(node, origin).is_some_and(|b| {
                     let [x, y] = sample.pixel.map(|p| p as u32);
                     (b.x..b.x + b.width).contains(&x) && (b.y..b.y + b.height).contains(&y)
@@ -617,7 +620,7 @@ impl<'a> RenderedHits<'a, '_> {
                 let x = sample.pixel[0]; let y = sample.pixel[1];
                 x >= origin[0] && x < origin[0] + *width && y >= origin[1] && y < origin[1] + *height
             },
-            NodeKind::Text { .. } | NodeKind::Progress { data: Some(_), .. } => {
+            NodeKind::Text { .. } | NodeKind::Progress { gauge:Some(_), .. } | NodeKind::Progress { data: Some(_), .. } => {
                 self.dynamic_coverage(node, origin, sample)
             }
             _ => covers(&node.kind, origin, sample),
@@ -684,9 +687,10 @@ impl<'a> RenderedHits<'a, '_> {
             | NodeKind::Icon { color, .. }
             | NodeKind::Text { color, .. } => white(color),
             NodeKind::Progress {
-                color, background, ..
+                color, background, gauge, ..
             } => {
                 white(color);
+                if let Some(spec) = gauge {white(&mut spec.alert);}
                 if let Some(track) = background {
                     white(track);
                 }
@@ -1025,6 +1029,7 @@ fn covers(kind: &NodeKind, [x, y]: [f32; 2], sample: Sample) -> bool {
             width,
             height,
             data: None,
+            gauge: None,
             value,
             fallback,
             color,
@@ -1312,6 +1317,26 @@ mod tests {
         assert!(bounds.width > 0 && bounds.height > 0);
         assert_eq!(bounds.y, 110);
         assert!(rendered.hit_layout_path("$.nodes[0].children[0]", &[]).is_none());
+    }
+
+    #[test]
+    fn gauges_do_not_intercept_their_empty_center_or_locked_layers() {
+        let source=r##"{"version":1,"mask":"none","nodes":[
+           {"id":"behind","type":"rect","width":480,"height":480,"color":"#ffffff"},
+           {"id":"dial","type":"progress","gauge":"arc","width":400,"height":400,"x":40,"y":40,"color":"#00ff00","value":100}
+        ]}"##;
+        for attr in ["",r#""hidden":true,"#,r#""locked":true,"#] {
+            let text=source.replace(r#""gauge":"arc""#,&format!(r#"{attr}"gauge":"arc""#));
+            let index=EditorHitIndex::parse(&text).unwrap();
+            assert!(index.report().diagnostics.is_empty());
+            let state=HudState::default();
+            let images=BTreeMap::new();
+            let hits=index.rendered(&state,&images);
+            let Hit::Node(center)=hits.hit_layout_box(240,240) else{panic!()};
+            assert_eq!(center.node.id,"behind");
+            let Hit::Node(top)=hits.hit_layout_box(240,45) else{panic!()};
+            assert_eq!(top.node.id,if attr.is_empty(){"dial"}else{"behind"});
+        }
     }
 
     #[test]

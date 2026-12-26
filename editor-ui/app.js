@@ -216,7 +216,9 @@ function updateDocumentState() {
   viewJsoncButton.setAttribute('aria-pressed', String(editorView === 'jsonc'));
 }
 
+const GAUGE_STYLES = {ticks:'精密刻度',arc:'流光圆弧',double:'双环轨道',dots:'霓虹点阵',needle:'机械指针',bars:'能量条'};
 const GRAPH_FIELDS = {
+  gauge:['gauge','startAngle','endAngle','thickness','ticks','warning','alertColor','x','y','width','height','data','value','min','max','fallback','color','background'],
   text: ['text','x','y','size','width','color','font','align','anchor','precision','data','unit','fallback'],
   rect: ['x','y','width','height','color'],
   polygon: ['x','y','points','color'],
@@ -230,6 +232,7 @@ const GRAPH_FIELDS = {
   fragment: ['x','y'],
 };
 const GRAPH_SELECT = {
+  gauge:Object.keys(GAUGE_STYLES),
   align:['left','center','right'], anchor:['top','bottom'], fit:['cover','contain','center','fill'],
   direction:['up','down','left','right'],
 };
@@ -238,6 +241,7 @@ const GRAPH_KIND_LABELS = {
   line:'直线', arrow:'箭头', icon:'图标', group:'分组', fragment:'共享片段实例',
 };
 const GRAPH_FIELD_LABELS = {
+  gauge:'仪表样式',ticks:'刻度 / 分段数',startAngle:'起始角度',endAngle:'结束角度',thickness:'粗细 (px)',warning:'变色阈值',alertColor:'阈值颜色',
   text:'文本内容', x:'横向位置 X', y:'纵向位置 Y', size:'字号 / 尺寸', width:'宽度', height:'高度',
   color:'颜色', background:'背景色', font:'字体', align:'水平对齐', anchor:'垂直锚点',
   data:'数据绑定', unit:'单位', fallback:'缺省文本', fit:'适配方式', direction:'方向',
@@ -245,6 +249,7 @@ const GRAPH_FIELD_LABELS = {
   path:'素材路径', name:'图标名称', x2:'终点 X', y2:'终点 Y',
 };
 const GRAPH_SELECT_LABELS = {
+  gauge:GAUGE_STYLES,
   align:{left:'左对齐',center:'居中',right:'右对齐'},
   anchor:{top:'顶部对齐（文字在锚点下方）',bottom:'底部对齐（文字底边贴近锚点）'},
   fit:{cover:'裁剪填满',contain:'等比完整显示',center:'居中原始尺寸',fill:'拉伸填满'},
@@ -271,7 +276,7 @@ const GRAPH_DATA_OPTIONS = [
   ['sys.online', '系统遥测在线'],
 ];
 const GRAPH_FONT_OPTIONS = ['title','label_cn','big_cn','latin','latin_small','value','value_small','metric','metric_small'];
-const GRAPH_COLOR_KEYS = new Set(['color', 'background']);
+const GRAPH_COLOR_KEYS = new Set(['color', 'background','alertColor']);
 const GRAPH_COLOR_PATTERN = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
 const fieldLabel = (key) => GRAPH_FIELD_LABELS[key] || key;
 const kindLabel = (kind) => GRAPH_KIND_LABELS[kind] || kind;
@@ -554,6 +559,7 @@ function graphFieldValue(node, key) {
 function graphFieldGroups(kind) {
   const fields = GRAPH_FIELDS[kind] ?? [];
   const groups = [
+    ['仪表参数',['gauge','startAngle','endAngle','thickness','ticks','warning','alertColor']],
     ['内容', ['text','name','path','data','unit','fallback','precision','labels']],
     ['位置与尺寸', ['x','y','width','height','size','x2','y2','points','radius']],
     ['外观', ['color','background','font','align','anchor','fit','direction']],
@@ -711,7 +717,7 @@ function renderGraphProperties(node) {
   }
   const title = document.createElement('div'); title.className = 'graph-property-title';
   const name = document.createElement('strong'); name.className = 'graph-property-name'; name.textContent = node.id;
-  const kind = document.createElement('span'); kind.className = 'state'; kind.textContent = kindLabel(node.kind);
+  const kind = document.createElement('span'); kind.className = 'state'; kind.textContent = node.fields?.gauge ? '仪表' : kindLabel(node.kind);
   title.append(name, kind); graphProperties.append(title);
   const layerCaption = document.createElement('p'); layerCaption.className = 'eyebrow'; layerCaption.textContent = '同级排序';
   const layers = document.createElement('div'); layers.className = 'graph-layer-actions';
@@ -724,16 +730,17 @@ function renderGraphProperties(node) {
     layers.append(button);
   }
   graphLayerActions.append(layerCaption, layers);
-  for (const [groupLabel, keys] of graphFieldGroups(node.kind)) {
+  for (const [groupLabel, keys] of graphFieldGroups(node.fields?.gauge ? 'gauge' : node.kind)) {
   const group = document.createElement('section'); group.className = 'graph-property-group';
   const heading = document.createElement('h3'); heading.className = 'graph-field-group'; heading.textContent = groupLabel;
   group.append(heading);
   for (const key of keys) {
+    if (node.fields?.gauge==='bars' && ['startAngle','endAngle'].includes(key)) continue;
     const row = document.createElement('label');
     if (['text', 'path', 'data', 'font', 'color', 'background', 'points'].includes(key)) {
       row.className = 'graph-property-wide';
     }
-    const caption = document.createElement('span'); caption.textContent = fieldLabel(key); row.append(caption);
+    const caption = document.createElement('span'); caption.textContent = key==='fallback' && node.kind==='progress' ? '缺省值' : fieldLabel(key); row.append(caption);
     const value = graphFieldValue(node,key);
     if (GRAPH_COLOR_KEYS.has(key)) {
       const wrap = document.createElement('div'); wrap.className = 'color-field';
@@ -790,6 +797,16 @@ function renderGraphProperties(node) {
     if (key === 'points') input.value = Array.isArray(value) ? value.map(p=>p.join(',')).join('\n') : '';
     else input.value = value == null ? '' : String(value);
     const stage = bindGraphField(node, key, input);
+    const ranges={startAngle:[-180,165],endAngle:[-165,180],ticks:[8,120],thickness:[1,48]};
+    if (node.fields?.gauge && ranges[key]) {
+      const slider=document.createElement('input');
+      slider.type='range'; [slider.min,slider.max]=ranges[key]; slider.value=input.value;
+      slider.setAttribute('aria-label',fieldLabel(key)+'滑块');
+      slider.oninput=()=>{input.value=slider.value;stage();};
+      slider.onchange=()=>input.dispatchEvent(new Event('change'));
+      input.addEventListener('input',()=>{slider.value=input.value;});
+      row.append(slider);
+    }
     row.append(input); group.append(row);
     if (key === 'path' && ['image', 'video'].includes(node.kind)) {
       input.mediaField = stage;
@@ -818,6 +835,12 @@ function renderGraphProperties(node) {
     }
   }
     graphProperties.append(group);
+  }
+  if (node.fields?.gauge) {
+    const help=document.createElement('p');
+    help.className='secondary';
+    help.textContent='有采样时使用绑定值，否则使用固定值或缺省值。阈值按原始读数判断。';
+    graphProperties.prepend(help);
   }
   if (['image','video'].includes(node.kind) && !node.path.startsWith('$.fragments')) {
     const promote = document.createElement('button');
@@ -928,7 +951,7 @@ function parseGraphField(key, raw, invalid) {
     if (!/^[0-6]$/.test(raw)) throw new Error('小数位数必须是 0–6 的整数；留空恢复默认');
     return Number(raw);
   }
-  if (['x','y','width','height','size','x2','y2','value','min','max','radius'].includes(key)) {
+  if (['x','y','width','height','size','x2','y2','value','min','max','radius','ticks','thickness','startAngle','endAngle','warning'].includes(key)) {
     const value = Number(raw);
     if (!Number.isFinite(value)) throw new Error(fieldLabel(key) + '必须是有限数字');
     return value;
@@ -951,6 +974,10 @@ function commitGraphField(edit) {
   let value;
   try {
     value = parseGraphField(key, edit.raw, edit.invalid);
+    if(key==='fallback' && node.kind==='progress' && value!==null){
+      value=Number(value);
+      if(!Number.isFinite(value))throw new Error('进度条缺省值必须是数字');
+    }
   } catch (error) {
     edit.error = errorMessage(error);
     setNotice(edit.error, true);
@@ -1039,6 +1066,7 @@ async function reorderGraphNode(node, direction) {
 async function addGraphNode() {
   if (fileBusy || documentAction || graphDraftFields.size || graphPending > 0 || dragBusy()) return;
   const kind = graphAddType.value;
+  if (kind==='gauge') return window.studio?.gallery();
   await queueGraphEdit(async () => {
     try {
       await applyGraphEdit(COMMAND.graphAdd, { kind });
@@ -1333,6 +1361,7 @@ async function renderPreview(text, ticket, path) {
     showDiagnostics(result.diagnostics, text);
     livePreviewHadError = false;
     draw();
+    window.studio?.loadTargets(text,ticket);
     window.studio?.measure();
     if (result.hasVideo) startVideoFrames(text, ticket, path);
   } catch (error) {
@@ -2771,7 +2800,7 @@ function dragBounds(state) {
 canvas.addEventListener('pointermove', (event) => {
   if (pendingDrag && !dragState && event.pointerId === pendingDrag.pointerId) {
     const moving = canvasPointFrom(event);
-    if (moving) pendingDrag.end = moving;
+    if (moving) {pendingDrag.end = moving;pendingDrag.noSnap=event.altKey;pendingDrag.axisLock=event.shiftKey;}
   }
   if (dragBusy()) return;
   const point = canvasPointFrom(event);
@@ -2828,8 +2857,9 @@ async function dragBegin(event) {
     try {
       // A gesture that started in an earlier document must not commit at all.
       if (start?.movable && pending.travelled && pending.gen === documentGeneration) {
-        const dx = pending.end.x - pending.point.x;
-        const dy = pending.end.y - pending.point.y;
+        const end = window.studio?.snapPoint({mode:pending.mode,startBounds:start.bounds,from:pending.point,nodePath:start.nodePath,noSnap:pending.noSnap,axisLock:pending.axisLock},pending.end) ?? pending.end;
+        const dx = end.x - pending.point.x;
+        const dy = end.y - pending.point.y;
         const text = await invoke(COMMAND.dragCommit, { token: start.token, dx, dy });
         if (pending.gen === documentGeneration && source.value === pending.textAtStart && text !== source.value) {
           source.value = text;
@@ -2890,6 +2920,7 @@ async function dragBegin(event) {
       priorMarker,
     from: pending.point,
     last: pending.point,
+    noSnap:pending.noSnap,axisLock:pending.axisLock,
     pointerId: pending.pointerId,
     originalText: source.value,
     tempText: source.value,
@@ -2910,6 +2941,7 @@ async function dragBegin(event) {
 function dragMoveTo(point) {
   if (!dragState) return;
   const state = dragState;
+  point = window.studio?.snapPoint(state,point) ?? point;
   state.last = point;
   draw();
   if (state.pendingFrame) { state.queuedPoint = point; return; }
@@ -2942,7 +2974,7 @@ function dragMoveTo(point) {
 function dragMove(event) {
   if (!dragState || event.pointerId !== dragState.pointerId) return;
   const point = canvasPointFrom(event);
-  if (point) dragMoveTo(point);
+  if (point) { dragState.noSnap=event.altKey; dragState.axisLock=event.shiftKey; dragMoveTo(point); }
 }
 
 function travelledFrom(pending) {
@@ -2978,7 +3010,7 @@ async function dragEnd(event) {
   const pending = pendingDrag;
   if (pending) {
     const point = event ? canvasPointFrom(event) : null;
-    if (point) pending.end = point;
+    if (point) {pending.end = point;pending.noSnap=event?.altKey;pending.axisLock=event?.shiftKey;}
     pending.travelled = travelledFrom(pending);
     const travelled = pending.travelled;
     releasedDragPending = travelled;
@@ -3017,7 +3049,8 @@ async function dragEnd(event) {
   let rejected = null;
   if (editorView === 'graph') graphSelection = state.nodePath;
   try {
-    await commitDrag(point);
+    state.noSnap=event?.altKey;state.axisLock=event?.shiftKey;
+    await commitDrag(window.studio?.snapPoint(state,point) ?? point);
     resized = state.moved && state.mode === 'resize';
   } catch (error) {
     // The draft keeps its original text; tell the user why the gesture vanished.

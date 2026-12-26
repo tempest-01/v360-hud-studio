@@ -152,8 +152,22 @@
           return observed;
         }
         case 'editor_applied_scene_status': return applied;
+        case 'editor_snap_boxes': return {'$.nodes[0]':{x:70,y:50,width:35,height:80}};
+        case 'editor_graph_add': {
+          const doc=JSON.parse(args.text);
+          if(!args.kind.startsWith('gauge-'))throw new Error('unknown kind');
+          doc.nodes.push({id:'gauge',type:'progress',gauge:args.kind.slice(6),x:50,y:50,width:380,height:380,ticks:64,startAngle:-132,endAngle:132,thickness:12,warning:80,alertColor:'#FF775B',color:'#5CE5BB',value:56});
+          return JSON.stringify(doc);
+        }
         case 'editor_graph_selection': {
           const layout = JSON.parse(args.text);
+          if(['show','hide','lock','unlock'].includes(args.operation)){
+            for(const path of args.paths){
+              const item=layout.nodes[Number(path.match(/\d+/)[0])];
+              item[args.operation.includes('lock')?'locked':'hidden']=['lock','hide'].includes(args.operation);
+            }
+            return JSON.stringify(layout);
+          }
           if (args.operation !== 'group') throw new Error('unexpected selection operation');
           const first = Number(args.paths[0].match(/\d+/)[0]);
           const children = layout.nodes.splice(first,args.paths.length);

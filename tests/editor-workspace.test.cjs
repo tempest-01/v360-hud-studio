@@ -103,7 +103,7 @@ test('workspace layout and workflow in a real Chromium page with simulated Tauri
     await viewport(1600, 930);
     await ipc.call('Emulation.setFocusEmulationEnabled', { enabled:true });
     await ipc.call('Page.navigate', { url:'http://127.0.0.1:' + server.address().port + '/' });
-    await until(() => evaluate('document.querySelectorAll("#graph-nodes button").length === 7 && document.getElementById("diagnostics-summary").textContent === "未发现问题"'), 'restored layout and preview');
+    await until(() => evaluate('document.querySelectorAll("#graph-nodes button[data-node-path]").length === 7 && document.getElementById("diagnostics-summary").textContent === "未发现问题"'), 'restored layout and preview');
     assert.equal(await evaluate('document.title'), 'V360 HUD', 'short window title');
     assert.equal(await evaluate('document.querySelector(".brand h1").textContent'), 'V360 HUD Studio');
     assert.equal(await evaluate('document.querySelector(".brand-caption").textContent'), '适配已验证的瓦尔基里 V360 水冷屏 · 非官方工具');
@@ -117,11 +117,13 @@ test('workspace layout and workflow in a real Chromium page with simulated Tauri
       assert.ok(await evaluate('document.querySelector(".brand h1").getBoundingClientRect().right < document.querySelector(".device-caption").getBoundingClientRect().left'), 'product name stays clear of the device badge');
     }
     await viewport(1600, 930);
+    assert.equal(await evaluate('workspace.dataset.dock'),'bottom');
+    await evaluate('document.getElementById("dock-position").click()');
     const sizes = await evaluate('(() => { const box = s => document.querySelector(s).getBoundingClientRect().toJSON(); return [box(".layer-pane"),box(".preview-pane"),box(".inspector-pane"),box("#preview"),document.documentElement.scrollWidth]; })()');
     assert.ok(sizes[0].right <= sizes[1].left && sizes[1].right <= sizes[2].left, 'left rail, center canvas, inspector');
     assert.ok(sizes[3].width >= 450 && sizes[3].width <= 480, 'round preview keeps 480px max');
     assert.equal(sizes[4], 1600, 'no horizontal overflow');
-    assert.equal(await evaluate('document.querySelector("#graph-nodes button").getAttribute("aria-pressed")'), 'true', 'initial layer is selected visually and semantically');
+    assert.equal(await evaluate('document.querySelector("#graph-nodes button[data-node-path]").getAttribute("aria-pressed")'), 'true', 'initial layer is selected visually and semantically');
     assert.equal(await evaluate('document.getElementById("diagnostics-dock").open'), false);
     assert.equal(await evaluate('window.hudFixture.calls.some(r => r.command === "editor_stream_start" || r.command === "editor_start_if_enabled")'), false);
 
@@ -129,15 +131,31 @@ test('workspace layout and workflow in a real Chromium page with simulated Tauri
 
     // 0.5 controls must never implicitly save, apply or start the device.
     const baseline = await evaluate('source.value');
+
+    await evaluate('document.querySelector("#insert-rail button").click()');
+    assert.equal(await evaluate('document.querySelectorAll("#gauge-cards button").length'),6);
+    await evaluate('document.querySelectorAll("#gauge-cards button")[2].click();document.getElementById("add-gauge").click()');
+    await until(()=>evaluate('!graphPending && document.querySelector("[data-graph-key=gauge]")?.value==="double"'),'gauge gallery inserts selected style');
+    await evaluate('document.getElementById("undo-edit").click()');
+    await until(()=>evaluate('frame?.revision===revision && document.querySelectorAll("#graph-nodes [data-node-path]").length===7'),'gauge insert undo');
+    assert.equal(await evaluate('source.value'),baseline);
+    assert.equal(await evaluate('studio.snapPoint({mode:"move",from:{x:0,y:0},startBounds:{x:10,y:5,width:20,height:11},nodePath:"$.nodes[3]"},{x:38,y:12}).x'),40,'neighbor edge snap');
+    assert.equal(await evaluate('studio.snapPoint({mode:"move",from:{x:0,y:0},startBounds:{x:10,y:5,width:20,height:11},nodePath:"$.nodes[3]",noSnap:true},{x:38,y:12}).x'),38,'Alt bypass');
     await evaluate('document.getElementById("theme").click(); document.getElementById("dock-position").click()');
     assert.equal(await evaluate('document.documentElement.dataset.theme'), 'light');
     assert.ok(await evaluate('document.querySelector(".layer-pane").getBoundingClientRect().top >= document.querySelector(".preview-pane").getBoundingClientRect().bottom'));
     await evaluate('document.getElementById("layer-query").value="GPU";document.getElementById("layer-query").dispatchEvent(new Event("input"))');
     assert.equal(await evaluate('document.querySelectorAll("#graph-nodes li:not([hidden])").length'),2);
     await evaluate('document.getElementById("locate-layer").click();document.getElementById("theme").click();document.getElementById("dock-position").click()');
-    await evaluate('document.querySelectorAll("#graph-nodes button")[1].dispatchEvent(new MouseEvent("click",{ctrlKey:true}))');
+    await evaluate('document.querySelectorAll("#graph-nodes button[data-node-path]")[1].dispatchEvent(new MouseEvent("click",{ctrlKey:true}))');
     await until(()=>evaluate('!document.getElementById("selection-tools").hidden'), 'multi-selection available');
-    assert.equal(await evaluate('document.querySelectorAll("#graph-nodes [aria-pressed=true]").length'),2);
+    assert.equal(await evaluate('document.querySelectorAll("#graph-nodes [data-node-path][aria-pressed=true]").length'),2);
+
+    await evaluate('document.querySelector("[data-bulk=lock]").click()');
+    await until(()=>evaluate('!graphPending && JSON.parse(source.value).nodes.slice(0,2).every(n=>n.locked)'),'batch lock');
+    await evaluate('document.getElementById("undo-edit").click()');
+    await until(()=>evaluate('frame?.revision===revision && !document.querySelector("#graph-nodes [title^=解锁]")'),'undo batch lock');
+    await evaluate('document.querySelectorAll("#graph-nodes button[data-node-path]")[1].dispatchEvent(new MouseEvent("click",{ctrlKey:true}))');
     await evaluate('document.getElementById("make-group").click()');
     await until(()=>evaluate('JSON.parse(source.value).nodes[0].type==="group" && !graphPending'), 'group committed to draft');
     await evaluate('document.getElementById("undo-edit").click()');
@@ -145,7 +163,7 @@ test('workspace layout and workflow in a real Chromium page with simulated Tauri
     await evaluate('document.getElementById("redo-edit").click()');
     assert.equal(await evaluate('JSON.parse(source.value).nodes[0].children.length'),2);
     await evaluate('document.getElementById("undo-edit").click()');
-    await until(()=>evaluate('frame?.revision===revision && document.querySelectorAll("#graph-nodes button").length===7'), 'restore preview');
+    await until(()=>evaluate('frame?.revision===revision && document.querySelectorAll("#graph-nodes button[data-node-path]").length===7'), 'restore preview');
     assert.equal(await evaluate('hudFixture.calls.some(r=>["editor_save","editor_apply_scene","editor_stream_start"].includes(r.command))'),false);
 
     assert.equal(await evaluate('document.getElementById("sensor-controls").hidden'), true, 'Core-style response hides sensor controls');
@@ -159,7 +177,7 @@ test('workspace layout and workflow in a real Chromium page with simulated Tauri
     // the footer's intrinsic height used to repeatedly shrink/grow it.
     await viewport(1120, 700);
     const previewBox = () => evaluate('(() => {const r=document.getElementById("preview").getBoundingClientRect();return [r.x,r.y,r.width,r.height];})()');
-    const selected = i => evaluate('document.querySelectorAll("#graph-nodes button")['+i+'].getAttribute("aria-pressed")');
+    const selected = i => evaluate('document.querySelectorAll("#graph-nodes button[data-node-path]")['+i+'].getAttribute("aria-pressed")');
     const fullCount = () => evaluate('hudFixture.calls.filter(r=>r.command==="editor_preview").length');
     const liveCount = () => evaluate('hudFixture.calls.filter(r=>r.command==="editor_preview_live").length');
     const footer = () => evaluate('document.getElementById("preview-status").textContent');
@@ -168,7 +186,7 @@ test('workspace layout and workflow in a real Chromium page with simulated Tauri
     const beforeFull = await fullCount();
     await evaluate('(() => {window.previewPaints=[];window.previewShifts=[];new MutationObserver(()=>previewPaints.push(document.getElementById("preview-status").textContent)).observe(document.getElementById("preview-status"),{childList:true});const preview=document.getElementById("preview");new ResizeObserver(()=>{const r=preview.getBoundingClientRect();previewShifts.push([r.width,r.height])}).observe(preview);})()');
     for (const index of [1, 3, 2]) {
-      await evaluate('document.querySelectorAll("#graph-nodes button")['+index+'].click()');
+      await evaluate('document.querySelectorAll("#graph-nodes button[data-node-path]")['+index+'].click()');
       await until(async () => (await selected(index)) === 'true', 'changed the selected layer to '+index);
       assert.deepEqual(await previewBox(), baseBox);
     }
@@ -301,7 +319,7 @@ test('workspace layout and workflow in a real Chromium page with simulated Tauri
     assert.equal(await evaluate('probePaints.includes("模拟迟到旧结果")'), false, 'discard a delayed old status instead of repainting it');
     assert.equal(await evaluate('hudFixture.calls.some(r => ["editor_stream_start","editor_stream_stop","editor_start_if_enabled","editor_apply_scene"].includes(r.command))'), false, 'no automatic stream or Apply calls');
 
-    await evaluate('document.querySelectorAll("#graph-nodes button")[1].focus(); document.querySelectorAll("#graph-nodes button")[1].click();');
+    await evaluate('document.querySelectorAll("#graph-nodes button[data-node-path]")[1].focus(); document.querySelectorAll("#graph-nodes button[data-node-path]")[1].click();');
     await until(() => evaluate('document.querySelector(".graph-property-name")?.textContent === "CPU 温度" && document.getElementById("hit-status").textContent.includes("CPU 温度")'), 'layer selects the inspector and canvas');
     assert.equal(await evaluate('document.activeElement.dataset.nodePath'), '$.nodes[1]', 'layer retains keyboard focus when rebuilt');
     if (screenshot) {
@@ -366,7 +384,7 @@ test('workspace layout and workflow in a real Chromium page with simulated Tauri
     await viewport(800, 600);
     assert.ok(await evaluate('document.documentElement.scrollWidth === document.documentElement.clientWidth'), 'no horizontal overflow at minimum Tauri width');
     await evaluate('document.getElementById("view-graph").click()');
-    await until(() => evaluate('document.querySelectorAll("#graph-nodes button").length === 7'), 'graph editor works at reduced width');
+    await until(() => evaluate('document.querySelectorAll("#graph-nodes button[data-node-path]").length === 7'), 'graph editor works at reduced width');
     assert.ok(await evaluate('document.querySelector(".inspector-pane").getBoundingClientRect().top >= document.querySelector(".preview-pane").getBoundingClientRect().bottom'), 'inspector reflows below the preview and remains accessible');
     await viewport(420, 765);
     assert.ok(await evaluate('document.documentElement.scrollWidth === document.documentElement.clientWidth'), 'no horizontal overflow with narrow viewport');
@@ -477,8 +495,8 @@ test('workspace layout and workflow in a real Chromium page with simulated Tauri
     const fileWrites = await evaluate('hudFixture.calls.filter(c=>c.command==="editor_save"||c.command==="editor_apply_scene").length');
     await evaluate('(() => { const input=document.getElementById("source"); const d=JSON.parse(input.value); d.nodes.push({id:"sample-png",type:"image",path:"seed.png",width:60,height:60},{id:"sample-mp4",type:"video",path:"seed.mp4",width:60,height:60}); input.value=JSON.stringify(d); input.dispatchEvent(new Event("input")); window.confirm=()=>true; })()');
     const selectMedia = async name => {
-      await until(() => evaluate('Array.from(document.querySelectorAll("#graph-nodes button")).some(b=>b.textContent.includes('+JSON.stringify(name)+'))'), 'media graph refreshed');
-      await evaluate('Array.from(document.querySelectorAll("#graph-nodes button")).find(b=>b.textContent.includes('+JSON.stringify(name)+')).click()');
+      await until(() => evaluate('Array.from(document.querySelectorAll("#graph-nodes button[data-node-path]")).some(b=>b.textContent.includes('+JSON.stringify(name)+'))'), 'media graph refreshed');
+      await evaluate('Array.from(document.querySelectorAll("#graph-nodes button[data-node-path]")).find(b=>b.textContent.includes('+JSON.stringify(name)+')).click()');
       await until(() => evaluate('document.querySelector(".graph-property-name")?.textContent=== '+JSON.stringify(name)), 'selected media inspector');
     };
     await selectMedia('sample-png');

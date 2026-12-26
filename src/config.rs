@@ -117,7 +117,20 @@ pub struct Config {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct Gauge {
+    pub style: String,
+    pub start: f32,
+    pub end: f32,
+    pub ticks: usize,
+    pub thickness: f32,
+    pub warning: f32,
+    pub alert: Color,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct Node {
+    pub hidden: bool,
+    pub locked: bool,
     pub id: String,
     /// JSON path of the node definition, including when instantiated by a reference.
     pub source_path: String,
@@ -165,6 +178,7 @@ pub enum NodeKind {
         fit: Fit,
     },
     Progress {
+        gauge: Option<Gauge>,
         width: f32,
         height: f32,
         value: Option<f32>,
@@ -365,7 +379,7 @@ fn parse_background_media(value: Option<&Value>) -> Result<(Option<Node>, Backgr
         Some("image" | "video") => return Err(fields.error("path", "background requires a .png image or .mp4 video matching its type")),
         _ => return Err(fields.error("type", "expected image or video")),
     };
-    Ok((Some(Node { id: "background-media".into(), source_path: "$.backgroundMedia".into(), x: 0.0, y: 0.0, kind }), view))
+    Ok((Some(Node { hidden:false, locked:false, id: "background-media".into(), source_path: "$.backgroundMedia".into(), x: 0.0, y: 0.0, kind }), view))
 }
 
 fn check_size(len: usize) -> Result<(), Diagnostic> {
@@ -832,7 +846,7 @@ fn parse_mask(value: Option<&Value>) -> Result<Option<CircleMask>, Diagnostic> {
     }
 }
 
-const COMMON_FIELDS: &[&str] = &["id", "type", "x", "y"];
+const COMMON_FIELDS: &[&str] = &["hidden","locked","id", "type", "x", "y"];
 
 #[derive(Default)]
 struct Validator {
@@ -910,6 +924,8 @@ impl Validator {
             None => return Err(fields.error("type", "expected a node type string")),
         };
         Ok(Node {
+            hidden: fields.optional("hidden", |v| v.as_bool().ok_or("expected boolean"))?.unwrap_or(false),
+            locked: fields.optional("locked", |v| v.as_bool().ok_or("expected boolean"))?.unwrap_or(false),
             id,
             source_path: path.to_owned(),
             x,
@@ -1006,6 +1022,7 @@ impl Validator {
                 node.kind.clone()
             };
             expanded.push(Node {
+                hidden:node.hidden, locked:node.locked,
                 kind,
                 id: node.id.clone(),
                 source_path: node.source_path.clone(),
@@ -1038,6 +1055,7 @@ fn parse_kind(fields: &Fields<'_>, kind: &str) -> Result<NodeKind, Diagnostic> {
         "video" => &["path", "width", "height", "fit"],
         "image" => &["path", "width", "height", "fit"],
         "progress" => &[
+            "gauge","startAngle","endAngle","ticks","thickness","warning","alertColor",
             "width",
             "height",
             "value",
@@ -1167,7 +1185,31 @@ fn parse_kind(fields: &Fields<'_>, kind: &str) -> Result<NodeKind, Diagnostic> {
             if radius > width.min(height) / 2.0 {
                 return Err(fields.error("radius", "radius exceeds half the smaller dimension"));
             }
+            let gauge = if let Some(style) = fields.optional("gauge",parse_text)? {
+                if !matches!(style.as_str(),"ticks"|"arc"|"double"|"dots"|"needle"|"bars") {
+                    return Err(fields.error("gauge", "unknown gauge style"));
+                }
+                let start = fields.optional("startAngle",parse_number)?.unwrap_or(-132.0);
+                let end = fields.optional("endAngle",parse_number)?.unwrap_or(132.0);
+                if start < -180.0 || end > 180.0 || end-start < 15.0 {
+                    return Err(fields.error("endAngle","expected -180 <= start < end <= 180 with at least 15 degrees"));
+                }
+                let ticks = fields.optional("ticks", |v| v.as_u64().filter(|t|(8..=120).contains(t)).ok_or("expected integer 8..120"))?.unwrap_or(48);
+                let thickness = fields.optional("thickness",parse_number)?.unwrap_or(12.0);
+                if !(1.0..=48.0).contains(&thickness) { return Err(fields.error("thickness","expected 1..48 px")); }
+                Some(Gauge {
+                    style, start, end, ticks:ticks as usize, thickness,
+                    warning:fields.optional("warning",parse_number)?.unwrap_or(80.0),
+                    alert:fields.optional("alertColor",parse_color)?.unwrap_or(Color([255,119,91,255])),
+                })
+            } else {
+                if ["startAngle","endAngle","ticks","thickness","warning","alertColor"].iter().any(|k|fields.object.contains_key(*k)){
+                    return Err(fields.error("gauge","gauge style required for gauge parameters"));
+                }
+                None
+            };
             NodeKind::Progress {
+                gauge,
                 width,
                 height,
                 value,
