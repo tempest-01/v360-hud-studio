@@ -926,6 +926,10 @@ async function selectGraphNode(node) {
   const generation = documentGeneration;
   graphSelection = node.path;
   await refreshGraphModel();
+  if(node.kind==='group' && graphSelection===node.path){
+    hitStatus.textContent='已选中分组 · '+node.id;
+    return;
+  }
   if (invoke && currentGraphNode(node, generation) && graphSelection === node.path) await hitTest(cursor, false, node.path, Array.isArray(node.route) ? node.route : []);
 }
 

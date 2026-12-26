@@ -78,7 +78,7 @@ pub(super) fn edit(
             .and_then(|s| s.parse::<usize>().ok())
             .ok_or("图层下标无效")?;
         let node = find_node(&index.report().config.nodes, path).ok_or("所选图层已变化")?;
-        if (protected(&index, path) || (operation == "delete" && has_locked_child(node)))
+        if (protected(&index, path) || (matches!(operation, "delete" | "move") && has_locked_child(node)))
             && !matches!(operation, "unlock" | "show" | "hide" | "lock" | "copy")
         {
             return Err("选区包含锁定图层，请先解锁".into());
@@ -298,6 +298,7 @@ mod tests {
             0,
         )
         .unwrap();
+        assert!(edit(&frozen, &paths(&[0]), "move", "", 1, 1).is_err());
         assert!(edit(&frozen, &paths(&[0]), "delete", "", 0, 0).is_err());
         assert!(super::super::remove_graph_node(&frozen, "$.nodes[0]").is_err());
     }

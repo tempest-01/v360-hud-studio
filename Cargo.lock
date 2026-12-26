@@ -1125,7 +1125,7 @@ dependencies = [
 
 [[package]]
 name = "valkyrie-hud"
-version = "0.5.0-alpha.2"
+version = "0.5.0-alpha.3"
 dependencies = [
  "ctrlc",
  "fontdue",

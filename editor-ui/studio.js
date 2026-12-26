@@ -26,6 +26,7 @@
   const query = byId('layer-query'), dock = byId('dock-position'), grip = byId('resize-layers');
   const theme = byId('theme'), pane = workspace.querySelector('.layer-pane');
   const collapsed = new Set();
+  let pendingFold=null;
   let entries = [], index = -1, generation = -1, rows = [], typing = 0, resize = null;
   let prefs = {};
   try { prefs = JSON.parse(localStorage.getItem('studio.workspace.v1')) || {}; } catch {}
@@ -128,12 +129,17 @@
           query.value = '';
           if (!collapsed.delete(node.path)) collapsed.add(node.path);
           filter();
+          if(graphSelection===node.path)byId('fold-group').textContent=collapsed.has(node.path)?'展开':'折叠';
         };
         item.prepend(toggle);
       }
       decorateLayer(item,node);
       return {node,item,parents,toggle,label:[node.id,node.kind,kindLabel(node.kind),node.fields?.gauge?'仪表 '+GAUGE_STYLES[node.fields.gauge]:''].join(' ').toLowerCase()};
     });
+    if(pendingFold){
+      for(const node of nodes)if(pendingFold.has(node.id))collapsed.add(node.path);
+      pendingFold=null;
+    }
     bindSelection(nodes, text);
     filter();
   }
@@ -198,6 +204,7 @@
   let modelText = null, selected = [], boxes = [], gesture = null, epoch = 0, anchor = '';
   const tools = byId('selection-tools'), arrange = byId('arrange');
   function clearSelection() {
+    if(boxes.length)hitStatus.textContent='点击预览元素可定位源文本';
     epoch++;
     selected = []; boxes = []; gesture = null;
     tools.hidden = true;
@@ -205,8 +212,24 @@
     if (rows.length) graphLayerActions.hidden = false;
     for (const row of rows) row.item.querySelector('[data-node-path]')?.setAttribute('aria-pressed', String(row.node.path === graphSelection));
   }
+  function renderTrail(nodes,focus,label){
+    const trail=byId('group-path');
+    trail.replaceChildren();
+    const active=rows.find(r=>r.node.path===focus);
+    trail.hidden=!active?.parents.length;
+    for(const path of active?.parents||[]){
+      const parent=nodes.find(n=>n.path===path);
+      if(!parent)continue;
+      const link=document.createElement('button');
+      link.textContent=parent.id;
+      link.onclick=async()=>{if(!blocked()){await selectGraphNode(parent);locate();}};
+      trail.append(link,' › ');
+    }
+    if(active) trail.append(label||active.node.id);
+  }
   function bindSelection(nodes, text) {
     modelText = text;
+    renderTrail(nodes,graphSelection);
     clearSelection();
     const current = nodes.find(n => n.path === graphSelection);
     anchor = current?.path;
@@ -251,8 +274,14 @@
     return true;
   }
   function select(nodes) {
+    epoch++;
     selected = nodes;
+    anchor=nodes.some(n=>n.path===anchor)?anchor:nodes[0].path;
     const many = selected.length > 1;
+    if(many){
+      graphSelection=nodes[0].path;
+      renderTrail(rows.map(r=>r.node),graphSelection,nodes.length+' 个子层');
+    }
     const singleGroup=!many&&nodes[0].kind==='group';
     tools.hidden = !many&&!singleGroup;
     tools.querySelector('.bulk').hidden=!many;
@@ -261,38 +290,79 @@
     arrange.hidden = !many;
     byId('selection-count').textContent = many ? '已选 ' + nodes.length + ' 个图层' : '图层组';
     byId('make-group').hidden = byId('clear-selection').hidden = !many;
-    byId('break-group').hidden = !singleGroup;
+    byId('break-group').hidden = byId('enter-group').hidden = byId('fold-group').hidden = !singleGroup;
+    byId('fold-group').textContent=collapsed.has(nodes[0].path)?'展开':'折叠';
+    byId('make-group').disabled=nodes.some((n,i)=>i && n.index!==nodes[i-1].index+1);
+    byId('make-group').title='请选择同级连续图层，以保持绘制顺序';
+    if(singleGroup)byId('selection-count').textContent=nodes[0].id+' · '+childrenOf(nodes[0]).length+' 个子层';
     for (const row of rows) row.item.querySelector('[data-node-path]').setAttribute('aria-pressed',String(nodes.includes(row.node)));
-    if (many) {
-      graphLayerActions.hidden=true;
+    if (many || singleGroup) {
+      graphLayerActions.hidden=many;
       marker = null; selectionPinned = false; hitRequest++;
       boxes = []; draw();
       void measure();
     }
   }
+  function childrenOf(group){
+    return rows.filter(r=>r.parents.at(-1)===group.path).map(r=>r.node);
+  }
+  byId('fold-group').onclick=()=>{
+    const row=rows.find(r=>r.node===selected[0]);
+    row?.toggle?.click();
+    if(row)byId('fold-group').textContent=collapsed.has(row.node.path)?'展开':'折叠';
+  };
+  byId('enter-group').onclick=()=>{
+    if(blocked())return;
+    const children=childrenOf(selected[0]);
+    if(!children.length||children.length>64)return setNotice('请展开组后选择 1–64 个子层');
+    collapsed.delete(selected[0].path);query.value='';filter();
+    anchor=children[0].path;
+    if(children.length===1)void selectGraphNode(children[0]);
+    else select(children);
+  };
+  function groupSelected(){return selected.length===1&&selected[0].kind==='group';}
+  function updateArrange(note){
+    for(const button of arrange.querySelectorAll('[data-arrange]')){
+      button.disabled=boxes.length<(button.dataset.arrange.startsWith('space')?3:2);
+    }
+    const area=boxes.length?extent():null;
+    byId('bounds-info').textContent=area?
+      'X '+area.x+'   Y '+area.y+'   ·   '+area.width+' × '+area.height+' px':note;
+  }
   async function measure() {
-    if (selected.some(n=>n.fields.hidden||n.fields.locked||n.route?.some(p=>rows.some(r=>r.node.path===p&&(r.node.fields.locked||r.node.fields.hidden))))) {boxes=[];draw();return;}
-    if (selected.length < 2 || frame?.revision !== revision || modelText !== source.value) return;
+    if(selected.length<2&&!groupSelected())return;
+    boxes=[];updateArrange('正在计算选区…');
+    if(selected.some(n=>rows.some(r=>r.parents.includes(n.path)&&r.node.fields.locked))){
+      updateArrange('组内有锁定图层，请先解锁');draw();return;
+    }
+    if (selected.some(n=>n.fields.hidden||n.fields.locked||n.route?.some(p=>rows.some(r=>r.node.path===p&&(r.node.fields.locked||r.node.fields.hidden))))) {updateArrange("请先显示并解锁所选图层");draw();return;}
+    if (frame?.revision !== revision || modelText !== source.value) return;
     const ticket = ++epoch, text = source.value, rev = revision;
     boxes = [];
     try {
       const next = [];
       for (const n of selected) {
+        if(targetRevisionId===rev && targets[n.path] && validBounds(targets[n.path])){
+          next.push({...targets[n.path],node:n});continue;
+        }
         const result = await invoke(COMMAND.hit, { text, x:240, y:240, layer:0, nodePath:n.path, route:n.route });
         if (ticket !== epoch || rev !== revision || source.value !== text) return;
         if (!result || result.nodePath !== n.path || !validBounds(result.bounds)) {
+          updateArrange('所选图层缺少可见边界');
           setNotice('部分图层无可用边界，仍可编组。请检查素材或选择可见图层。');
           return;
         }
         next.push({...result.bounds, node:n});
       }
-      boxes = next;
+      boxes = next;updateArrange();
+      hitStatus.textContent=groupSelected()?'已选中分组 · '+selected[0].id:'已选 '+boxes.length+' 项 · 拖动选区可整体移动';
       draw();
     } catch (error) { if (epoch === ticket) setNotice(errorMessage(error),true); }
   }
   function batch(operation, offsets, selection=selected) {
     if (blocked() || !selection.length || source.value !== modelText) return;
     if(operation==='delete' && selection.some(n=>n.fields.locked))return setNotice('选区含锁定图层，请先解锁',true);
+    const released=operation==='ungroup'?childrenOf(selection[0]).map(n=>n.id):[];
     const chosen = selection.slice(), text = source.value, gen = documentGeneration;
     const ids = new Set(rows.map(r => r.node.id));
     let count = 1;
@@ -310,7 +380,11 @@
         if (gen !== documentGeneration || source.value !== text) throw new Error('草稿已变化，已取消操作');
         graphSelection = paths[0];
         source.value = draft;
-        collapsed.clear();
+        if(['group','ungroup','copy','delete'].includes(operation)){
+          const foldedIds=new Set(rows.filter(r=>collapsed.has(r.node.path)).map(r=>r.node.id));
+          collapsed.clear();
+          pendingFold=foldedIds;
+        }
         clearSelection();
         updateDocumentState();
         const preview = schedulePreview(true);
@@ -319,6 +393,11 @@
         if (['move','lock','unlock','show','hide'].includes(operation) && modelText === draft && gen === documentGeneration) {
           const next = rows.map(r => r.node).filter(n => paths.includes(n.path));
           if (next.length === paths.length) select(next);
+        }
+        if(released.length>1 && released.length<=64 && modelText===draft && gen===documentGeneration){
+          const children=rows.map(r=>r.node).filter(n=>released.includes(n.id)&&
+            n.path.slice(0,n.path.lastIndexOf('['))===paths[0].slice(0,paths[0].lastIndexOf('[')));
+          if(children.length===released.length)select(children);
         }
         setNotice('图层操作已完成 · 仅修改草稿');
       } catch (e) { setNotice(errorMessage(e), true); }
@@ -337,7 +416,7 @@
     const k = x ? 'x':'y', dim = x ? 'width':'height', space = action.startsWith('space');
     const order = boxes.slice().sort((a,b)=>a[k]-b[k]);
     if (space && order.length<3) return setNotice('等距分布至少需要三个图层');
-    const area = extent();
+    const area = byId('basis').value==='canvas'?{x:0,y:0,width:480,height:480}:extent();
     const gap = (area[dim]-order.reduce((s,b)=>s+b[dim],0))/(order.length-1);
     if (space && gap < 0) return setNotice('空间不足，请先拉开图层',true);
     const ratio = ['center','middle'].includes(action) ? .5 : ['right','bottom'].includes(action) ? 1 : 0;
@@ -349,6 +428,7 @@
       return {paths:[b.node.path],dx:x?d:0,dy:x?0:d};
     }).filter(o=>o.dx||o.dy);
     if (offsets.length) batch('move',offsets);
+    else setNotice('已满足当前排版条件');
   }
   for (const button of arrange.querySelectorAll('[data-arrange]')) button.onclick = () => arrangeBoxes(button.dataset.arrange);
   function outline() {
@@ -366,12 +446,14 @@
     ctx.restore();
   }
   canvas.addEventListener('pointerdown', e => {
-    if (selected.length<2 || e.button!==0) return;
+    if ((selected.length<2 && !groupSelected()) || e.button!==0) return;
+    if(groupSelected() && (!boxes.length||!canvasPointFrom(e)))return;
     e.stopImmediatePropagation();
     if (blocked() || !boxes.length) return;
     const p = canvasPointFrom(e), b = extent();
     if (!p || p.x<b.x || p.y<b.y || p.x>b.x+b.width || p.y>b.y+b.height) {
-      clearSelection(); void refreshGraphModel(); draw(); return;
+      clearSelection(); draw();
+      void refreshGraphModel().then(()=>{if(p)void hitTest(p,false);});return;
     }
     gesture={p,b,pointer:e.pointerId,dx:0,dy:0};
     canvas.setPointerCapture(e.pointerId);
@@ -397,7 +479,7 @@
     draw();
     if (dx||dy) batch('move',[{paths:selected.map(n=>n.path),dx,dy}]);
   },true);
-  canvas.addEventListener('click', e=>{ if (selected.length>1) e.stopImmediatePropagation(); },true);
+  canvas.addEventListener('click', e=>{ if (selected.length>1||groupSelected()) e.stopImmediatePropagation(); },true);
   function cancel() { if (gesture) {gesture=null; draw();} }
   canvas.addEventListener('lostpointercapture',cancel);
   canvas.addEventListener('pointercancel',cancel);
@@ -485,6 +567,15 @@
       const result=await invoke('editor_snap_boxes',{text});
       if(ticket===revision && source.value===text){
         targets=result||{};targetRevisionId=ticket;
+        for(const {node} of rows.slice().reverse()){
+          if(node.kind!=='group'||node.fields.hidden)continue;
+          const parts=childrenOf(node).map(n=>targets[n.path]).filter(b=>b&&validBounds(b));
+          if(!parts.length)continue;
+          const x=Math.min(...parts.map(b=>b.x)),y=Math.min(...parts.map(b=>b.y));
+          targets[node.path]={x,y,width:Math.max(...parts.map(b=>b.x+b.width))-x,
+            height:Math.max(...parts.map(b=>b.y+b.height))-y};
+        }
+        if(!gesture)void measure();
       }
     }catch{targets={};}
   }
@@ -499,7 +590,7 @@
     const lines=[];
     const enabled=byId('snap-selection').getAttribute('aria-pressed')==='true';
     const others=targetRevisionId===revision?Object.entries(targets).filter(([path,r])=>
-      validBounds(r)&&!excluded.some(key=>key===path||path.startsWith(key+'.children['))):[];
+      validBounds(r)&&!excluded.some(key=>key===path||path.startsWith(key+'.children[')||key.startsWith(path+'.children['))):[];
     const horizontal=Math.abs(dx)>=Math.abs(dy);
     function axis(k,size,d){
       if(shift&&horizontal!==(k==='x'))return 0;
@@ -550,6 +641,15 @@
   }
   function decorateLayer(item,node){
     if(!node.path.startsWith('$.nodes['))return;
+    if(node.kind==='group'){
+      item.querySelector('.layer-glyph').textContent='⊞';
+      item.classList.add('folder-row');
+    }
+    if(node.depth){
+      const name=item.querySelector('.layer-name');
+      name.textContent='└ '+name.textContent;
+      name.title=node.id;
+    }
     if(node.fields?.gauge){
       item.querySelector('.layer-glyph').textContent='◴';
       item.querySelector('[data-node-path]').title=GAUGE_STYLES[node.fields.gauge]+' · '+node.id;

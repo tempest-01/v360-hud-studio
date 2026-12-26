@@ -206,10 +206,11 @@
       <div class="graph-background-adjust-row" id="graph-background-adjust-row" hidden>
         <button type="button" id="graph-background-adjust" disabled>调整背景</button>
       </div>
+      <nav id="group-path" aria-label="图层路径" hidden></nav>
       <section id="selection-tools" hidden>
         <strong id="selection-count"></strong>
         <div class="selection-row">
-          <button id="make-group">编组</button><button id="break-group">解组</button>
+          <button id="make-group">编组</button><button id="enter-group">选中子层</button><button id="fold-group">折叠</button><button id="break-group">解组</button>
           <button id="clear-selection">取消多选</button>
         </div>
         <div class="selection-row bulk">
@@ -218,13 +219,15 @@
             <button data-bulk="copy">复制</button><button data-bulk="delete">删除</button>
           </div>
           <div id="arrange">
+          <div class="basis-row"><strong>对齐与分布</strong><select id="basis" aria-label="对齐基准"><option value="selection">相对选区</option><option value="canvas">相对画布</option></select></div>
+          <output id="bounds-info"></output>
           <div class="selection-row">
             <button data-arrange="left">左对齐</button><button data-arrange="center">水平居中</button><button data-arrange="right">右对齐</button>
             <button data-arrange="top">顶对齐</button><button data-arrange="middle">垂直居中</button><button data-arrange="bottom">底对齐</button>
           </div>
-          <div class="selection-row"><button data-arrange="spaceX">横向等距</button><button data-arrange="spaceY">纵向等距</button></div>
+          <div class="selection-row"><button data-arrange="spaceX">↔ 横向等距</button><button data-arrange="spaceY">↕ 纵向等距</button></div>
 
-          <p class="secondary">拖动选框整体移动。按 Alt 暂停吸附，Esc 取消。编组需要同级连续图层。</p>
+          <p class="secondary">组作为整体参与排版。等距按外框间隔计算，至少选择三项。按 Alt 暂停吸附，Esc 取消。</p>
         </div>
       </section>
       <form id="graph-properties"><p class="secondary">选中图层后可编辑属性。</p></form>

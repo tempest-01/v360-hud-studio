@@ -551,6 +551,15 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#08
 }
 @media(max-width:620px) { .studio-tools {order:3;width:100%} }
 @media(max-width:940px){.brand-bar{flex-wrap:wrap}.studio-tools{order:3;width:100%;justify-content:flex-end}}
+#group-path:not([hidden]),.basis-row {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#group-path:not([hidden]) {padding:8px 12px;flex:none;max-height:88px;overflow:auto}
+#group-path button {font-size:12px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.basis-row {justify-content:space-between;margin-top:16px}
+.basis-row select {width:auto;font-size:12px}
+#graph-nodes .folder-row .layer-name {color:var(--accent);font-weight:600}
+#graph-nodes .folder-row .layer-glyph {color:var(--accent)}
+#bounds-info {display:block;font:12px/1.6 Consolas,monospace;margin-top:8px;opacity:.82}
+#arrange button:not(:disabled):hover,#group-path button:hover {color:#159775;border-color:#36bf99}
 #selection-tools { padding:14px; overflow:auto; }
 .selection-row { display:flex; gap:6px; flex-wrap:wrap; margin:10px 0; }
 .selection-row button { flex:1 0 28%; font-size:12px; padding:4px; }
