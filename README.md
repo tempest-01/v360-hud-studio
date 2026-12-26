@@ -1,6 +1,6 @@
 # V360 HUD Studio
 
-Windows x64 的非官方瓦尔基里 V360 水冷屏编辑器和推屏工具。适用已验证的 V360 型号；同芯片其他屏幕未验证。自 0.5.0-alpha.4 起，项目自有代码按 [MIT + No Capture License 1.1](LICENSE)（MITNC-1.1，源码可用，非 OSI 开源许可）提供，署名 tempest01。量产图标、Logo 与默认背景另行授权，不在此源码包；源码附带由简单几何生成的中性预设，不影响构建和功能。
+适用于Windows x64 的非官方瓦尔基里水冷屏编辑器和推屏工具。已验证的 V360 型号；同芯片其他屏幕未验证。自 0.5.0-alpha.4 起，项目自有代码按 [MIT + No Capture License 1.1](LICENSE)（MITNC-1.1，源码可用，非 OSI 开源许可）提供。量产图标、Logo 与默认背景另行授权，不在此源码包；源码附带由简单几何生成的中性预设，不影响构建和功能。
 
 ## 使用成品
 
@@ -23,7 +23,7 @@ Windows x64 的非官方瓦尔基里 V360 水冷屏编辑器和推屏工具。�
 
 ## 许可与沿用
 
-见 LICENSE、LICENSING-SCOPE.md 和 docs/PROTOCOL-ORIGINS.md。保留 Hogan 和 LcdFusion 的 MIT 归属，明确区分早期 b360gt-driver / MythCool-Lite 的参考。家庭配置、旧私仓历史、早期旧桥与预编译包、厂商私有设备核心、未携带的驱动和图稿均不在这份源码中。
+见 LICENSE、LICENSING-SCOPE.md 和 docs/PROTOCOL-ORIGINS.md。
 
 
 ## 编辑器里的图片与视频
