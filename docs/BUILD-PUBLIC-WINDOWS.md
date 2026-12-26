@@ -1,7 +1,7 @@
 # Build the clean Windows x64 source
 
 This source tree is a fresh, history-free export with neutral defaults. The separately
-authorized production artwork is not part of the MIT source tree. Build requires
+authorized production artwork is not part of the MITNC-1.1 source tree. Build requires
 Visual Studio Build Tools (Desktop development with C++), the Rust MSVC target, and the
 locked Cargo dependencies. The single portable product includes the pinned sensor
 bridge and its actual dependencies. Video uses Windows Media Foundation first;
@@ -35,11 +35,11 @@ For an isolated local preview, use PowerShell from the project's root:
   build archive is input to the matching third-party source/notice companion,
   not another Windows installer.
 - Verify the final archives with Python 3.11+:
-  `python packaging/audit-external-media.py audit --source <MIT-ZIP> --product <Windows-ZIP> --companion <third-party-ZIP>`.
+  `python packaging/audit-external-media.py audit --source <MITNC-ZIP> --product <Windows-ZIP> --companion <third-party-ZIP>`.
   This checks the artifact manifests and ZIP/TAR members recursively, including
-  the exact bridge source and product fingerprints. Generate a neutral MIT source
+  the exact bridge source and product fingerprints. Generate a neutral MITNC-1.1 source
   ZIP from the validated clean source tree via the same script's
-  `build-source --root <clean-source-tree> --output <MIT-ZIP>`.
+  `build-source --root <clean-source-tree> --output <MITNC-ZIP>`.
 - Retain matching third-party materials and checksums alongside the product.
   Build, archive and codec checks are not proof of hardware acceptance, codec
   patent clearance, distribution rights, or permission to publish. Review

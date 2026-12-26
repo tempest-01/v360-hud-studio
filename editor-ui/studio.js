@@ -359,7 +359,7 @@
       draw();
     } catch (error) { if (epoch === ticket) setNotice(errorMessage(error),true); }
   }
-  function batch(operation, offsets, selection=selected) {
+  function batch(operation, offsets, selection=selected, argument) {
     if (blocked() || !selection.length || source.value !== modelText) return;
     if(operation==='delete' && selection.some(n=>n.fields.locked))return setNotice('选区含锁定图层，请先解锁',true);
     const released=operation==='ungroup'?childrenOf(selection[0]).map(n=>n.id):[];
@@ -367,7 +367,7 @@
     const ids = new Set(rows.map(r => r.node.id));
     let count = 1;
     while (ids.has('group-' + count)) count++;
-    const name = 'group-' + count;
+    const name = argument ?? ('group-' + count);
     void queueGraphEdit(async () => {
       try {
         let draft = text;
@@ -380,7 +380,7 @@
         if (gen !== documentGeneration || source.value !== text) throw new Error('草稿已变化，已取消操作');
         graphSelection = paths[0];
         source.value = draft;
-        if(['group','ungroup','copy','delete'].includes(operation)){
+        if(['group','ungroup','copy','delete','before','after','inside','paste'].includes(operation)){
           const foldedIds=new Set(rows.filter(r=>collapsed.has(r.node.path)).map(r=>r.node.id));
           collapsed.clear();
           pendingFold=foldedIds;
@@ -390,6 +390,18 @@
         const preview = schedulePreview(true);
         await refreshGraphModel();
         await preview;
+        if(modelText!==draft||gen!==documentGeneration)return;
+        if(['before','after','inside','paste','copy'].includes(operation)){
+          const result=rows.filter(r=>['copy','paste'].includes(operation)?
+            !ids.has(r.node.id)&&!r.parents.some(p=>rows.some(a=>a.node.path===p&&!ids.has(a.node.id))):
+            r.node.id===chosen[0].id);
+          if(result.length){
+            graphSelection=result[0].node.path;
+            await refreshGraphModel();
+            locate();
+            if(result.length>1)select(rows.filter(r=>result.some(t=>t.node.path===r.node.path)).map(r=>r.node));
+          }
+        }
         if (['move','lock','unlock','show','hide'].includes(operation) && modelText === draft && gen === documentGeneration) {
           const next = rows.map(r => r.node).filter(n => paths.includes(n.path));
           if (next.length === paths.length) select(next);
@@ -434,6 +446,7 @@
   function outline() {
     if(editorView!=='graph')return;
     paintGuides();
+    if(marquee)paintBox();
     if (!boxes.length) return;
     const {dx=0,dy=0} = gesture || {};
     ctx.save();
@@ -446,6 +459,7 @@
     ctx.restore();
   }
   canvas.addEventListener('pointerdown', e => {
+    if (marquee||pan)return;
     if ((selected.length<2 && !groupSelected()) || e.button!==0) return;
     if(groupSelected() && (!boxes.length||!canvasPointFrom(e)))return;
     e.stopImmediatePropagation();
@@ -592,12 +606,28 @@
     const others=targetRevisionId===revision?Object.entries(targets).filter(([path,r])=>
       validBounds(r)&&!excluded.some(key=>key===path||path.startsWith(key+'.children[')||key.startsWith(path+'.children['))):[];
     const horizontal=Math.abs(dx)>=Math.abs(dy);
+    // Show clearances only between neighbors that overlap on the other axis.
+    function gaps(k,size,d){
+      if(alt)return;
+      const vertical=k==='y',cross=vertical?'x':'y',span=vertical?'width':'height';
+      const start=b[cross]+(vertical?dx:dy),end=start+b[span];
+      const low=b[k]+d,high=low+b[size];
+      let left=-Infinity,right=Infinity;
+      for(const [,r] of others){
+        if(r[cross]>=end||r[cross]+r[span]<=start)continue;
+        if(r[k]+r[size]<=low)left=Math.max(left,r[k]+r[size]);
+        if(r[k]>=high)right=Math.min(right,r[k]);
+      }
+      if(Number.isFinite(left+right)&&Math.abs((low-left)-(right-high))<=1){
+        lines.push(['gap',vertical,left,low,high,right,(start+end)/2]);
+      }
+    }
     function axis(k,size,d){
       if(shift&&horizontal!==(k==='x'))return 0;
       if(alt)return d;
       const candidates=[240,0,480];
       for(const [,r] of others)candidates.push(r[k],r[k]+r[size]/2,r[k]+r[size]);
-      let best=enabled?Math.min(8,5*480/Math.max(1,canvas.getBoundingClientRect().width)):.51;
+      let best=enabled?Math.min(24,(prefs.distance||5)*480/Math.max(1,canvas.getBoundingClientRect().width)):.51;
       let result=d,guide;
       for(const t of candidates){
         if(t<0||t>480)continue;
@@ -611,7 +641,9 @@
       if(guide!==undefined)lines.push([k,guide]);
       return result;
     }
-    return {dx:axis('x','width',dx),dy:axis('y','height',dy),lines};
+    dx=axis('x','width',dx);dy=axis('y','height',dy);
+    gaps('x','width',dx);gaps('y','height',dy);
+    return {dx,dy,lines};
   }
   function snapPoint(state,point){
     if(state.mode!=='move'||!validBounds(state.startBounds))return point;
@@ -624,7 +656,18 @@
   function paintGuides(){
     if(byId('guide-lines').getAttribute('aria-pressed')!=='true')return;
     ctx.save();ctx.strokeStyle='#ff83c8';ctx.lineWidth=1.3;ctx.setLineDash([5,3]);
-    for(const [axis,v] of (gesture||dragState)?.lines||[]){
+    for(const [axis,v,l,a,b,r,c] of (gesture||dragState)?.lines||[]){
+      if(axis==='gap'){
+        ctx.save();ctx.fillStyle='#ffb0dd';ctx.font='bold 14px sans-serif';
+        ctx.textAlign='center';ctx.setLineDash([]);
+        if(v)ctx.transform(0,1,-1,0,480,0);
+        const y=v?480-c:c;
+        for(const [from,to] of [[l,a],[b,r]]){
+          ctx.beginPath();ctx.moveTo(from,y);ctx.lineTo(to,y);ctx.stroke();
+          ctx.fillText(Math.round(to-from)+' px',(from+to)/2,y-6);
+        }
+        ctx.restore();continue;
+      }
       ctx.beginPath();ctx.moveTo(axis==='x'?v:0,axis==='y'?v:0);
       ctx.lineTo(axis==='x'?v:480,axis==='y'?v:480);ctx.stroke();
     }
@@ -670,6 +713,178 @@
   }
 
   view();
+  // Commands share the same undoable JSONC transaction as the inspector.
+  const menu=byId('layer-menu'), renameDialog=byId('rename-dialog'), idInput=byId('layer-id');
+  let clip=null, pressed=null, drop=null, lastClick=null;
+  const layerAt=el=>rows.find(r=>r.item.contains(el)&&r.node.path.startsWith('$.nodes['));
+  function rename(node){
+    if(!node||blocked())return;
+    idInput.value=node.id;
+    renameDialog.querySelector('form').onsubmit=e=>{
+      e.preventDefault();renameDialog.close();
+      if(node.id!==idInput.value.trim())batch('rename',null,[node],idInput.value);
+    };
+    renameDialog.showModal();idInput.select();
+  }
+  byId('rename-cancel').onclick=()=>renameDialog.close();
+  function copyLayers(nodes){
+    clip={gen:documentGeneration,data:JSON.stringify([source.value,nodes.map(n=>n.path)])};
+    setNotice('已复制 '+nodes.length+' 层 · Ctrl+V 粘贴至目标层之后');
+  }
+  function paste(node){
+    if(!clip||clip.gen!==documentGeneration)return setNotice('请先在当前布局复制图层');
+    batch('paste',null,[node],clip.data);
+  }
+  document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.hidden=true;},true);
+  graphNodes.addEventListener('contextmenu',e=>{
+    e.preventDefault();
+    const n=layerAt(e.target)?.node;
+    if(!n||blocked())return;
+    const list=selected.includes(n)?selected:[n];
+    menu.replaceChildren();
+    function option(label,run){
+      const btn=document.createElement('button');btn.textContent=label;
+      btn.onclick=()=>{menu.hidden=true;run();};menu.append(btn);
+    }
+    if(list.length===1)option('重命名   F2',()=>rename(n));
+    option('复制   Ctrl+C',()=>copyLayers(list));
+    option('粘贴到此层后',()=>paste(n));
+    option('快速复制   Ctrl+D',()=>operate('copy',list));
+    if(list.length>1)option('编组',()=>batch('group',null,list));
+    else if(n.kind==='group')option('解组',()=>batch('ungroup',null,[n]));
+    option(n.fields.hidden?'显示':'隐藏',()=>operate(n.fields.hidden?'show':'hide',list));
+    option(n.fields.locked?'解锁':'锁定',()=>operate(n.fields.locked?'unlock':'lock',list));
+    option('删除',()=>operate('delete',list));
+    menu.hidden=false;
+    menu.style.left=Math.max(0,Math.min(e.clientX,innerWidth-menu.offsetWidth-6))+'px';
+    menu.style.top=Math.max(0,Math.min(e.clientY,innerHeight-menu.offsetHeight-6))+'px';
+  });
+  graphNodes.addEventListener('pointerdown',e=>{
+    const row=layerAt(e.target);
+    if(!row||!e.target.closest('[data-node-path]')||e.button||blocked()||e.shiftKey||e.ctrlKey)return;
+    pressed={row,x:e.clientX,y:e.clientY,rev:revision};
+  });
+  function cleanDrop(){
+    drop?.row.item.removeAttribute('data-drop');drop=null;
+  }
+  let edgeTimer;
+  function trackDrop(e){
+    clearTimeout(edgeTimer);
+    if(!pressed||!(e.buttons&1))return;
+    const rect=graphNodes.getBoundingClientRect();
+    if(e.clientX>=rect.left&&e.clientX<=rect.right&&e.clientY>=rect.top&&e.clientY<=rect.bottom){
+      const pos=prefs.bottom?e.clientX-rect.left:e.clientY-rect.top;
+      const size=prefs.bottom?rect.width:rect.height;
+      const delta=pos<18?-12:pos>size-18?12:0;
+      if(delta&&pressed.drag){
+        const prop=prefs.bottom?'scrollLeft':'scrollTop',previous=graphNodes[prop];
+        graphNodes[prop]+=delta;
+        if(graphNodes[prop]!==previous)edgeTimer=setTimeout(()=>trackDrop(e),45);
+      }
+    }
+    if(!pressed.drag&&Math.hypot(pressed.x-e.clientX,pressed.y-e.clientY)<6)return;
+    pressed.drag=true;cleanDrop();
+    const row=layerAt(document.elementFromPoint(e.clientX,e.clientY));
+    if(!row||row===pressed.row)return;
+    const r=row.item.getBoundingClientRect();
+    const f=prefs.bottom?(e.clientX-r.left)/r.width:(e.clientY-r.top)/r.height;
+    const op=row.node.kind==='group'&&f>.24&&f<.76?'inside':f<.5?'before':'after';
+    row.item.dataset.drop=op;drop={row,op};
+    setNotice(({inside:'移入组',before:'移至前方',after:'移至后方'})[op]+' · '+row.node.id);
+  }
+  document.addEventListener('pointermove',trackDrop);
+  document.addEventListener('pointerup',()=>{
+    const from=pressed,to=drop;pressed=null;cleanDrop();
+    if(from?.drag&&to&&from.rev===revision)batch(to.op,null,[from.row.node],to.row.node.path);
+  });
+  document.addEventListener('pointercancel',()=>{pressed=null;cleanDrop();});
+  graphNodes.addEventListener('click',e=>{
+    const n=layerAt(e.target)?.node;
+    if(!n||!e.target.closest('[data-node-path]')||e.ctrlKey||e.shiftKey)return;
+    if(lastClick?.path===n.path&&performance.now()-lastClick.at<380){
+      e.stopImmediatePropagation();lastClick=null;rename(n);
+    }else lastClick={path:n.path,at:performance.now()};
+  },true);
+  window.addEventListener('keydown',e=>{
+    if(e.key==='Escape'){boxButton.setAttribute('aria-pressed','false');menu.hidden=true;pressed=null;cleanDrop();marquee=null;draw();}
+    if(editorView!=='graph'||blocked()||!selected.length||e.altKey||e.isComposing||
+      e.target.closest?.('input,textarea,select,[contenteditable],#resize-layers'))return;
+    if(e.target.closest?.('#layer-query')||source.value!==modelText)return;
+    const n=selected[0],key=e.key.toLowerCase();
+    let action;
+    if(e.ctrlKey){
+      if(key==='a')action=()=>{
+        const siblings=rows.filter(r=>!r.item.hidden&&r.node.path.split('[').slice(0,-1).join('[')===n.path.split('[').slice(0,-1).join('['));
+        if(siblings.length>64)return setNotice('一次最多选择 64 层');
+        if(siblings.length>1)select(siblings.map(r=>r.node));
+      };
+      if(key==='c')action=()=>copyLayers(selected);
+      if(key==='v')action=()=>paste(n);
+    }else if(key==='f2')action=()=>rename(n);
+    else if(key.startsWith('arrow')){
+      const step=e.shiftKey?10:1;
+      const dx=key==='arrowleft'?-step:key==='arrowright'?step:0;
+      const dy=key==='arrowup'?-step:key==='arrowdown'?step:0;
+      action=()=>batch('move',[{paths:selected.map(n=>n.path),dx,dy}]);
+    }
+    if(action){e.preventDefault();e.stopImmediatePropagation();action();}
+  },true);
+
+  const viewport=canvas.closest('.preview-wrap'),disc=canvas.closest('.canvas-frame');
+  const boxButton=byId('select-box'),distance=byId('distance');
+  let zoom=1,px=0,py=0,pan=null,marquee=null;
+  distance.value=String(prefs.distance||5);
+  distance.onchange=()=>{prefs.distance=Number(distance.value);persist();};
+  function scaleView(next){
+    zoom=Math.min(3,Math.max(.5,next));
+    const limit=disc.offsetWidth*zoom*.45;
+    px=Math.max(-limit,Math.min(limit,px));py=Math.max(-limit,Math.min(limit,py));
+    disc.style.transform='translate('+px+'px,'+py+'px) scale('+zoom+')';
+    byId('zoom-fit').textContent=Math.round(zoom*100)+'%';
+  }
+  byId('zoom-less').onclick=()=>scaleView(zoom-.25);
+  byId('zoom-more').onclick=()=>scaleView(zoom+.25);
+  byId('zoom-fit').onclick=()=>{px=py=0;scaleView(1);};
+  viewport.addEventListener('wheel',e=>{
+    if(!e.ctrlKey)return;
+    e.preventDefault();scaleView(zoom-Math.sign(e.deltaY)*.25);
+  },{passive:false});
+  boxButton.onclick=()=>boxButton.setAttribute('aria-pressed',String(boxButton.getAttribute('aria-pressed')!=='true'));
+  function paintBox(){
+    const {a,b}=marquee;
+    ctx.save();ctx.strokeStyle='#58e6bc';ctx.fillStyle='#58e6bc26';
+    ctx.fillRect(a.x,a.y,b.x-a.x,b.y-a.y);ctx.strokeRect(a.x,a.y,b.x-a.x,b.y-a.y);ctx.restore();
+  }
+  viewport.addEventListener('pointerdown',e=>{
+    if(e.target.closest('#viewport-tools')||blocked())return;
+    if(e.button===1)pan={x:e.clientX-px,y:e.clientY-py};
+    else if(!e.button&&editorView==='graph'&&boxButton.getAttribute('aria-pressed')==='true'){
+      const a=canvasPointFrom(e);marquee={a,b:a};
+    }else return;
+    e.preventDefault();e.stopPropagation();viewport.setPointerCapture(e.pointerId);
+  },true);
+  viewport.addEventListener('pointermove',e=>{
+    if(pan){px=e.clientX-pan.x;py=e.clientY-pan.y;scaleView(zoom);}
+    if(marquee){marquee.b=canvasPointFrom(e);draw();}
+  });
+  viewport.addEventListener('pointerup',e=>{
+    pan=null;
+    if(!marquee)return;
+    const {a}=marquee,b=canvasPointFrom(e);marquee=null;draw();
+    boxButton.setAttribute('aria-pressed','false');
+    const parent=selected[0]?.path.split('.children[').slice(0,-1).join('.children[')||'';
+    const found=rows.filter(({node:n,item,parents})=>{
+      const r=targets[n.path];
+      return (parents.at(-1)||'')===parent&&!item.hidden&&!n.fields.locked&&!n.fields.hidden&&
+        targetRevisionId===revision&&validBounds(r)&&r.x>=Math.min(a.x,b.x)&&r.y>=Math.min(a.y,b.y)&&
+        r.x+r.width<=Math.max(a.x,b.x)&&r.y+r.height<=Math.max(a.y,b.y);
+    }).map(r=>r.node);
+    if(found.length===1)void selectGraphNode(found[0]);
+    else if(found.length>1&&found.length<=64)select(found);
+    else setNotice('请完整框住当前层级的 1–64 个可见对象');
+  });
+  viewport.addEventListener('lostpointercapture',()=>{pan=null;marquee=null;draw();});
+
   window.studio = { gallery, loadTargets, snapPoint, reset, begin, sync, layers, filter, pick, outline, measure, moving: () => !!gesture };
   if (openedPath) { begin(); updateDocumentState(); if (editorView === 'graph') void refreshGraphModel(); }
 })();

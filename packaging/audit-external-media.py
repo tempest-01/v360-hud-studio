@@ -63,7 +63,7 @@ matching upstream PawnIO.Modules 0.2.2 source for the 12 embedded resources
 crates, the patched fontdue, the locked Rust/.NET notices (including the Rust
 zlib-rs dependency and Zlib-license texts), and protocol attributions are
 retained. The exact independent-bridge build source matching BUILD-PROOF is
-nested here; its project source is also provided in the neutral MIT archive.
+nested here; its project source is also provided in the neutral MITNC-1.1 archive.
 
 The product ships its WebView2 Loader / HIDAPI notices and attribution texts.
 The full Microsoft WebView2 Evergreen Runtime, libusb-win32 system DLL/driver
@@ -290,10 +290,10 @@ def trio(source, product, companion):
     with zipfile.ZipFile(source) as archive:
         names = set(zip_entries(archive))
         if not {'LICENSE', 'LICENSING-SCOPE.md', 'Cargo.lock', 'editor/Cargo.lock'}.issubset(names):
-            raise ValueError('Expected clean, root-level MIT source layout absent')
+            raise ValueError('Expected clean, root-level MITNC-1.1 source layout absent')
         if any(name.split('/')[0] in PRIVATE or name.lower().endswith(('.exe','.dll','.nupkg','.sys'))
                for name in names):
-            raise ValueError('Private/runtime entries present in MIT source')
+            raise ValueError('Private/runtime entries present in MITNC-1.1 source')
     print(json.dumps({
        'no_bundled_ffmpeg': True,
        'windows_manifest_entries': len(prod),

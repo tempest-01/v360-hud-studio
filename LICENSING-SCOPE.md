@@ -1,6 +1,6 @@
 # Licensing scope
 
-MIT applies to the project's own rights-cleared code and accompanying project
+[MIT + No Capture License 1.1](https://github.com/the-shop/mitnc/blob/v1.1/LICENSE) (LicenseRef-MITNC-1.1, source-available) applies to the project's own rights-cleared code and accompanying project
 documentation, including the authorised aio-hud migration and independent
 sensor-bridge source, attributed to tempest01. It does not relicense any
 third-party material. The bundled fonts remain under their respective SIL
@@ -12,7 +12,7 @@ The source archive does not include the production brand master artwork,
 derived branded application icons, or the production contour backdrop. Its
 neutral defaults can be reproduced from tools/generate-neutral-assets.py.
 Brand/logo and the production backdrop are separately authorised for the
-maintainer's compiled product bundle; the MIT code license does not grant
+maintainer's compiled product bundle; the MITNC-1.1 code license does not grant
 rights to those originals or standalone derivatives. Do not infer rights in
 the device manufacturer's name or trademarks.
 

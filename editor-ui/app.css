@@ -674,3 +674,33 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#08
  .brand-mark {width:30px;height:30px}
  .brand-caption {letter-spacing:.3px}
 }
+
+/* Studio viewport and layer feedback */
+.preview-wrap {position:relative;overflow:hidden}
+#viewport-tools,#layer-menu {background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 18px #050b1426;padding:4px}
+#viewport-tools {position:absolute;bottom:6px;right:7px;z-index:3;display:flex;align-items:center;gap:2px}
+#viewport-tools :is(button,select) {font-size:11px;height:25px;min-height:24px;width:auto;padding:2px 6px;border:0}
+#viewport-tools button[aria-pressed=true] {color:var(--accent);background:var(--selected)}
+#layer-menu {position:fixed;z-index:30;width:164px}
+#layer-menu button {display:block;width:100%;text-align:left;border:0;background:transparent;font-size:12px}
+#layer-menu button:hover {background:var(--selected);color:var(--accent)}
+#layer-menu button:last-child {color:#ee796b}
+#rename-dialog {width:320px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px}
+#rename-dialog input {width:100%;margin-top:14px}
+#graph-nodes li {user-select:none}
+#graph-nodes [data-drop=inside] {outline:2px solid var(--accent);outline-offset:-2px}
+#graph-nodes [data-drop=before] {box-shadow:inset 0 3px var(--accent)}
+#graph-nodes [data-drop=after] {box-shadow:inset 0 -3px var(--accent)}
+[data-dock=bottom] #graph-nodes [data-drop=before] {box-shadow:inset 3px 0 var(--accent)}
+[data-dock=bottom] #graph-nodes [data-drop=after] {box-shadow:inset -3px 0 var(--accent)}
+@media(max-width:960px){#viewport-tools {right:2px;bottom:2px;max-width:100%;flex-wrap:wrap}}
+
+[data-dock=left] .graph-background-hint {display:none}
+[data-dock=left] .graph-background-actions button {padding:2px 5px}
+[data-dock=left] .graph-layer-actions {grid-template-columns:repeat(4,minmax(0,1fr))}
+[data-dock=left] #graph-layer-actions>strong {display:none}
+[data-dock=left] .layer-controls {padding-block:6px}
+#graph-nodes .folder-row .layer-glyph {font-size:15px}
+#graph-nodes .layer-name {text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+#layer-menu button {padding-inline:12px}
+#rename-dialog::backdrop {background:#050b1480}

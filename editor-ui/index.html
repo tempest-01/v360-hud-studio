@@ -188,6 +188,11 @@
         <label class="toggle safe-toggle"><input id="show-safe-area" type="checkbox" checked> 安全区</label>
       </div>
       <div class="preview-wrap">
+        <div id="viewport-tools">
+          <button id="select-box" title="开启后拖动，完整框选同级图层" aria-pressed="false">框选</button>
+          <button id="zoom-less" title="缩小">−</button><button id="zoom-fit" title="重置缩放和平移">100%</button><button id="zoom-more" title="放大 · 中键拖动画布">+</button>
+          <select id="distance" title="吸附距离" aria-label="吸附距离"><option value="3">吸附 3px</option><option value="5">吸附 5px</option><option value="9">吸附 9px</option></select>
+        </div>
         <div class="canvas-frame">
           <canvas id="preview" width="480" height="480" tabindex="0" aria-label="HUD 预览。点击元素定位。按方向键移动指针，按回车定位。"></canvas>
         </div>
@@ -301,5 +306,7 @@
     <div id="gauge-cards"></div>
     <div class="gallery-actions"><button id="replace-gauge">替换当前仪表</button><button id="add-gauge" class="primary">新增仪表</button></div>
   </dialog>
+<div id="layer-menu" hidden></div>
+<dialog id="rename-dialog"><form><h2>重命名图层</h2><input required maxlength="64" aria-label="图层名称" id="layer-id"><div class="selection-row"><button type="button" id="rename-cancel">取消</button><button class="primary">确定</button></div></form></dialog>
 </body>
 </html>

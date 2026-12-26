@@ -30,7 +30,7 @@ if ($versionLine -notmatch '(?m)^version = "([0-9]+\.[0-9]+\.[0-9]+)"') { throw 
 $prefix = 'V360-HUD-Studio-' + $Matches[1]
 New-Item -ItemType Directory -Path $destination | Out-Null
 $windows = Join-Path $destination ($prefix + '-Windows-x64-Portable-Review.zip')
-$source = Join-Path $destination ($prefix + '-Source-MIT.zip')
+$source = Join-Path $destination ($prefix + '-Source-MITNC-1.1.zip')
 $companion = Join-Path $destination ($prefix + '-Third-Party-Sources-and-Notices.zip')
 Copy-Item -LiteralPath $product -Destination $windows
 & python $audit build-source --root $repo --output $source

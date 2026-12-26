@@ -1,5 +1,5 @@
 //! Source-preserving edits for a selection of siblings. No filesystem access.
-use super::{EditorHitIndex, NodeKind, find_node, move_node_in_text};
+use super::{find_node, move_node_in_text, EditorHitIndex, NodeKind};
 
 pub(super) fn protected(index: &EditorHitIndex, path: &str) -> bool {
     let nodes = &index.report().config.nodes;
@@ -33,14 +33,14 @@ fn copy_ids(
     let span = index
         .span(&format!("{}.id", node.source_path))
         .ok_or("无法定位图层 ID")?;
-    let base = &node.id[..node.id.len().min(48)];
+    let base: String = node.id.chars().take(48).collect();
     let mut i = 1;
     while !used.insert(format!("{base}-copy-{i}")) {
         i += 1;
     }
     edits.push((
         span.start.byte..span.end.byte,
-        format!(r#""{base}-copy-{i}""#),
+        serde_json::to_string(&format!("{base}-copy-{i}")).map_err(|e| e.to_string())?,
     ));
     if let NodeKind::Group { children } = &node.kind {
         for child in children {
@@ -48,6 +48,17 @@ fn copy_ids(
         }
     }
     Ok(())
+}
+
+fn origin(index: &EditorHitIndex, mut path: &str) -> Result<(f64, f64), String> {
+    let (mut x, mut y) = (0., 0.);
+    while let Some((parent, _)) = path.rsplit_once(".children[") {
+        let node = find_node(&index.report().config.nodes, parent).ok_or("父组不存在")?;
+        x += node.x as f64;
+        y += node.y as f64;
+        path = parent;
+    }
+    Ok((x, y))
 }
 
 pub(super) fn edit(
@@ -78,7 +89,8 @@ pub(super) fn edit(
             .and_then(|s| s.parse::<usize>().ok())
             .ok_or("图层下标无效")?;
         let node = find_node(&index.report().config.nodes, path).ok_or("所选图层已变化")?;
-        if (protected(&index, path) || (matches!(operation, "delete" | "move") && has_locked_child(node)))
+        if (protected(&index, path)
+            || (matches!(operation, "delete" | "move") && has_locked_child(node)))
             && !matches!(operation, "unlock" | "show" | "hide" | "lock" | "copy")
         {
             return Err("选区包含锁定图层，请先解锁".into());
@@ -95,6 +107,108 @@ pub(super) fn edit(
     }
     let mut out = text.to_owned();
     match operation {
+        "paste" if items.len() == 1 => {
+            let (snapshot, paths): (String, Vec<String>) =
+                serde_json::from_str(name).map_err(|_| "剪贴内容无效")?;
+            if paths.is_empty() || paths.len() > 64 {
+                return Err("最多粘贴 64 层".into());
+            }
+            let clip = EditorHitIndex::parse(&snapshot).map_err(|e| e.to_string())?;
+            let mut ids = std::collections::BTreeSet::new();
+            super::collect_graph_ids(&index.report().config.nodes, &mut ids);
+            for nodes in index.report().config.fragments.values() {
+                super::collect_graph_ids(nodes, &mut ids)
+            }
+            let mut pasted = String::new();
+            for path in paths {
+                if !path.starts_with("$.nodes[") {
+                    return Err("不支持共享片段".into());
+                }
+                let n = find_node(&clip.report().config.nodes, &path).ok_or("剪贴内容不存在")?;
+                let span = clip.span(&path).ok_or("剪贴范围无效")?;
+                let start = span.start.byte;
+                let mut copy = snapshot[start..span.end.byte].to_owned();
+                let mut edits = Vec::new();
+                copy_ids(&clip, n, &mut ids, &mut edits)?;
+                edits.sort_by_key(|(r, _)| std::cmp::Reverse(r.start));
+                for (r, value) in edits {
+                    copy.replace_range(r.start - start..r.end - start, &value);
+                }
+                pasted.push(',');
+                pasted.push_str(&copy);
+            }
+            out.insert_str(items[0].2.end, &pasted);
+        }
+        "rename" if items.len() == 1 => {
+            let node = items[0].1;
+            let span = index
+                .span(&format!("{}.id", node.source_path))
+                .ok_or("无法定位图层名称")?;
+            let id = name.trim();
+            if id.is_empty() || id.len() > 64 {
+                return Err("名称长度应为 1–64 字节".into());
+            }
+            let mut ids = std::collections::BTreeSet::new();
+            super::collect_graph_ids(&index.report().config.nodes, &mut ids);
+            if id != node.id && ids.contains(id) {
+                return Err("图层名称重复".into());
+            }
+            out.replace_range(
+                span.start.byte..span.end.byte,
+                &serde_json::to_string(id).unwrap(),
+            );
+        }
+        "before" | "after" | "inside" if items.len() == 1 => {
+            let node = items[0].1;
+            let path = &node.source_path;
+            if !name.starts_with("$.nodes[")
+                || name == path
+                || name.starts_with(&format!("{path}.children["))
+                || protected(&index, name)
+                || has_locked_child(node)
+            {
+                return Err("不能移动到自身、后代或锁定图层".into());
+            }
+            let target = find_node(&index.report().config.nodes, name).ok_or("目标层不存在")?;
+            let (sx, sy) = origin(&index, path)?;
+            let (mut tx, mut ty) = origin(&index, name)?;
+            if operation == "inside" {
+                if !matches!(target.kind, NodeKind::Group { .. }) {
+                    return Err("只能移入分组".into());
+                }
+                tx += target.x as f64;
+                ty += target.y as f64;
+            }
+            let positioned = if (sx, sy) == (tx, ty) {
+                text.to_owned()
+            } else {
+                move_node_in_text(text, path, node.x as f64 + sx - tx, node.y as f64 + sy - ty)?
+            };
+            let tmp = EditorHitIndex::parse(&positioned).map_err(|e| e.to_string())?;
+            let src = tmp.span(path).ok_or("源图层不存在")?;
+            let dst = tmp.span(name).ok_or("目标层不存在")?;
+            let body = &positioned[src.start.byte..src.end.byte];
+            out = super::remove_graph_node(&positioned, path)?;
+            let removed = positioned.len() - out.len();
+            let offset = |i: usize| if i >= src.end.byte { i - removed } else { i };
+            match operation {
+                "inside" => {
+                    let start = offset(dst.start.byte);
+                    let obj = &out[start..offset(dst.end.byte)];
+                    let pos =
+                        super::object_member_value_start(obj, "children").ok_or("无子层列表")?;
+                    let tail = &obj[pos + 1..];
+                    let comma = if tail.trim_start().starts_with(']') {
+                        ""
+                    } else {
+                        ","
+                    };
+                    out.insert_str(start + pos + 1, &format!("{body}{comma}"));
+                }
+                "before" => out.insert_str(offset(dst.start.byte), &format!("{body},")),
+                _ => out.insert_str(offset(dst.end.byte), &format!(",{body}")),
+            }
+        }
         "hide" | "show" | "lock" | "unlock" => {
             let key = if matches!(operation, "hide" | "show") {
                 "hidden"
@@ -301,6 +415,37 @@ mod tests {
         assert!(edit(&frozen, &paths(&[0]), "move", "", 1, 1).is_err());
         assert!(edit(&frozen, &paths(&[0]), "delete", "", 0, 0).is_err());
         assert!(super::super::remove_graph_node(&frozen, "$.nodes[0]").is_err());
+    }
+    #[test]
+    fn reparent_preserves_world_position_and_rejects_cycles() {
+        let g = edit(SAMPLE, &paths(&[0, 1]), "group", "pair", 0, 0).unwrap();
+        let g = edit(&g, &paths(&[0]), "move", "", 8, -4).unwrap();
+        let moved = edit(&g, &paths(&[1]), "inside", "$.nodes[0]", 0, 0).unwrap();
+        let child = "$.nodes[0].children[0]";
+        let idx = EditorHitIndex::parse(&moved).unwrap();
+        let n = find_node(&idx.report().config.nodes, child).unwrap();
+        assert_eq!((n.x, n.y), (32., 45.));
+        assert!(edit(&moved, &paths(&[0]), "inside", child, 0, 0).is_err());
+        let back = edit(&moved, &[child.to_owned()], "after", "$.nodes[0]", 0, 0).unwrap();
+        let idx = EditorHitIndex::parse(&back).unwrap();
+        let n = find_node(&idx.report().config.nodes, "$.nodes[1]").unwrap();
+        assert_eq!((n.x, n.y), (40., 41.));
+        assert!(back.contains("/* 保留 */"));
+        assert!(edit(&back, &paths(&[1]), "rename", "pair", 0, 0).is_err());
+        assert!(edit(&back, &paths(&[1]), "rename", "new-name", 0, 0).is_ok());
+    }
+    #[test]
+    fn paste_uses_snapshot_and_fresh_ids() {
+        let clip = serde_json::to_string(&(SAMPLE, paths(&[0, 1]))).unwrap();
+        let changed = edit(SAMPLE, &paths(&[0]), "move", "", 10, 1).unwrap();
+        let pasted = edit(&changed, &paths(&[2]), "paste", &clip, 0, 0).unwrap();
+        let idx = EditorHitIndex::parse(&pasted).unwrap();
+        let nodes = &idx.report().config.nodes;
+        assert_eq!(nodes.len(), 5);
+        assert_eq!(nodes[3].x, 10.);
+        assert_eq!(nodes[0].x, 20.);
+        assert_ne!(nodes[0].id, nodes[3].id);
+        assert_ne!(nodes[1].id, nodes[4].id);
     }
     #[test]
     fn rejects_ambiguous_or_reordering_selection() {
