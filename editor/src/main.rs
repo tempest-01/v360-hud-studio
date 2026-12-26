@@ -705,6 +705,11 @@ fn node_source_value(node: &Node) -> serde_json::Value {
         value["thickness"]=serde_json::json!(spec.thickness);
         value["ticks"]=serde_json::json!(spec.ticks);
         value["warning"]=serde_json::json!(spec.warning);
+        value["palette"]=serde_json::json!(spec.palette);
+        value["scaleLabels"]=serde_json::json!(spec.labels);
+        value["caution"]=serde_json::json!(spec.caution);
+        value["midColor"]=serde_json::json!(color_hex(spec.mid));
+        value["pointerColor"]=serde_json::json!(spec.pointer.map(color_hex));
         value["alertColor"]=serde_json::json!(color_hex(spec.alert));
     }
     if node.hidden {value["hidden"]=true.into();}
@@ -785,7 +790,7 @@ fn remove_object_member(object: &str, start: usize, end: usize) -> String {
 fn update_graph_property(text:&str,path:&str,key:&str,value:Option<&serde_json::Value>)->Result<String,String>{
     let index=EditorHitIndex::parse(text).map_err(|e|e.to_string())?;let node=find_node(&index.report().config.nodes,path).ok_or("元素已不存在")?;let path=node.source_path.clone();
     if selection::protected(&index,&path) && !matches!(key,"hidden"|"locked"){return Err("请先解锁图层".into())}
-    let allowed=matches!(key,"hidden"|"locked") || match node_kind_name(&node.kind){"text"=>matches!(key,"x"|"y"|"text"|"data"|"unit"|"fallback"|"size"|"width"|"color"|"font"|"align"|"anchor"|"precision"|"labels"),"rect"=>matches!(key,"x"|"y"|"width"|"height"|"color"),"polygon"=>matches!(key,"x"|"y"|"points"|"color"),"image"|"video"=>matches!(key,"x"|"y"|"path"|"width"|"height"|"fit"),"progress"=>matches!(key,"gauge"|"ticks"|"thickness"|"startAngle"|"endAngle"|"warning"|"alertColor"|"x"|"y"|"width"|"height"|"value"|"data"|"min"|"max"|"color"|"background"|"fallback"|"radius"|"direction"),"line"=>matches!(key,"x"|"y"|"x2"|"y2"|"width"|"color"),"arrow"=>matches!(key,"x"|"y"|"direction"|"width"|"height"|"color"),"icon"=>matches!(key,"x"|"y"|"name"|"size"|"color"),"group"|"fragment"=>matches!(key,"x"|"y"),_=>false};
+    let allowed=matches!(key,"hidden"|"locked") || match node_kind_name(&node.kind){"text"=>matches!(key,"x"|"y"|"text"|"data"|"unit"|"fallback"|"size"|"width"|"color"|"font"|"align"|"anchor"|"precision"|"labels"),"rect"=>matches!(key,"x"|"y"|"width"|"height"|"color"),"polygon"=>matches!(key,"x"|"y"|"points"|"color"),"image"|"video"=>matches!(key,"x"|"y"|"path"|"width"|"height"|"fit"),"progress"=>matches!(key,"gauge"|"ticks"|"thickness"|"startAngle"|"endAngle"|"warning"|"alertColor"|"palette"|"scaleLabels"|"caution"|"midColor"|"pointerColor"|"x"|"y"|"width"|"height"|"value"|"data"|"min"|"max"|"color"|"background"|"fallback"|"radius"|"direction"),"line"=>matches!(key,"x"|"y"|"x2"|"y2"|"width"|"color"),"arrow"=>matches!(key,"x"|"y"|"direction"|"width"|"height"|"color"),"icon"=>matches!(key,"x"|"y"|"name"|"size"|"color"),"group"|"fragment"=>matches!(key,"x"|"y"),_=>false};
     if !allowed{return Err("该节点不支持此属性".into());}let span=index.span(&path).ok_or("元素源范围缺失")?;let object=text.get(span.start.byte..span.end.byte).ok_or("元素源范围无效")?;
     let keys=decoded_object_keys(object,object);if keys.iter().filter(|k|k.as_str()==key).count()>1{return Err("重复属性无法安全更新".into());}
     let encoded=value.map(serde_json::to_string).transpose().map_err(|e|e.to_string())?;
@@ -1187,6 +1192,45 @@ fn prepare(file: &FileState, text: &str) -> Result<PreparedDraft, Vec<Diagnostic
     })
 }
 
+// Synthetic readings are local to the editor preview snapshot. Never publish to the supervisor.
+fn simulated_state(load:f64)->hud::HudState{
+    let p=load.clamp(0.,100.);
+    let gpu=(p*0.84+12.).min(100.);
+    hud::HudState {
+        online:true,cpu_temp:Some(29.+p*0.68),cpu_load:Some(p),cpu_power:Some(12.+p*1.83),
+        gpu_temp:Some(26.+gpu*0.65),gpu_load:Some(gpu),gpu_power:Some(gpu*3.1),
+        gpu_mem_used_mb:Some(gpu*122.88),gpu_mem_total_mb:Some(12288.),
+        cpu_fan_rpm:Some(480.+p*17.),gpu_fan_rpm:Some(gpu*24.),sys_fan_rpm:Some(420.+p*9.),
+        pump_rpm:Some(1700.+p*12.),mb_temp:Some(26.+p*0.28),
+        mem_percent:Some(25.+p*0.6),mem_used_mb:Some((25.+p*0.6)*327.68),mem_total_mb:Some(32768.),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn preview_simulation_clamps_and_links_memory(){
+    let hi=simulated_state(150.);
+    assert_eq!(hi.cpu_load,Some(100.));
+    assert_eq!(simulated_state(-1.).cpu_load,Some(0.));
+    assert!((hi.mem_used_mb.unwrap()/hi.mem_total_mb.unwrap()*100.-hi.mem_percent.unwrap()).abs()<0.001);
+}
+
+#[test]
+fn dial_templates_render_for_simulation_and_missing_samples(){
+    for id in ["tide","linen","orbit","grid"]{
+        let src=editor_dial_template(id.into()).unwrap();
+        let report=config::parse_jsonc(src).unwrap();
+        assert!(report.diagnostics.is_empty());
+        let renderer=ConfigRenderer::from_editor(report.config,"test",&std::collections::BTreeMap::new());
+        let idle=renderer.render(&simulated_state(0.));
+        let high=renderer.render(&simulated_state(100.));
+        assert!(idle!=high);
+        let fallback=renderer.render(&hud::HudState::default());
+        assert!(fallback!=high);
+    }
+    assert!(editor_dial_template("missing".into()).is_err());
+}
+
 fn read_preview_telemetry(supervisor: &stream::Supervisor) -> hud::HudState {
     // Every start entry point (including the tray) updates the same supervisor.
     let mut source = telemetry::TelemetrySource::for_application(supervisor.preview_telemetry_path());
@@ -1396,7 +1440,6 @@ impl OpenDocument {
     }
 
 
-    #[cfg(feature = "sensor-review")]
     fn refresh_preview_telemetry(&self, text: &str, telemetry: hud::HudState) -> Result<Option<String>, String> {
         let Some(snapshot) = self.matching_preview(text) else { return Ok(None); };
         // Keep the existing compiled scene, resource validation and video playback position.
@@ -2096,6 +2139,27 @@ fn editor_apply_scene(state: State<'_, AppState>, path: String, text: String) ->
 }
 
 #[tauri::command]
+fn editor_dial_art()->[String;4]{
+    [
+        STANDARD.encode(include_bytes!("../../editor-ui/dials/tide.png")),
+        STANDARD.encode(include_bytes!("../../editor-ui/dials/linen.png")),
+        STANDARD.encode(include_bytes!("../../editor-ui/dials/orbit.png")),
+        STANDARD.encode(include_bytes!("../../editor-ui/dials/grid.png")),
+    ]
+}
+
+#[tauri::command]
+fn editor_dial_template(id:String)->Result<&'static str,String>{
+    match id.as_str(){
+        "tide"=>Ok(include_str!("../../assets/templates/tide.jsonc")),
+        "linen"=>Ok(include_str!("../../assets/templates/linen.jsonc")),
+        "orbit"=>Ok(include_str!("../../assets/templates/orbit.jsonc")),
+        "grid"=>Ok(include_str!("../../assets/templates/grid.jsonc")),
+        _=>Err("未知仪表盘模板".into())
+    }
+}
+
+#[tauri::command]
 fn editor_preview_frame(state: State<'_, AppState>, path: String, text: String) -> Result<String, String> {
     let guard = state.0.lock().map_err(|e| e.to_string())?;
     if guard.active != path { return Err("预览配置已切换".into()); }
@@ -2103,18 +2167,15 @@ fn editor_preview_frame(state: State<'_, AppState>, path: String, text: String) 
 }
 
 #[tauri::command]
-async fn editor_preview_live(app: AppHandle, path: String, text: String) -> Result<Option<String>, String> {
-    #[cfg(feature = "sensor-review")]
-    return tauri::async_runtime::spawn_blocking(move || {
+async fn editor_preview_live(app: AppHandle, path: String, text: String, simulation: Option<f64>) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let guard = state.0.lock().map_err(|e| e.to_string())?;
         if guard.active != path { return Ok(None); }
         let stream = app.state::<StreamControl>();
-        let telemetry = read_preview_telemetry(&stream.0);
+        let telemetry = simulation.map(simulated_state).unwrap_or_else(||read_preview_telemetry(&stream.0));
         guard.active().ok_or("请先打开配置")?.refresh_preview_telemetry(&text, telemetry)
-    }).await.map_err(|e| e.to_string())?;
-    #[cfg(not(feature = "sensor-review"))]
-    { let _ = (app, path, text); Ok(None) }
+    }).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -2123,12 +2184,13 @@ fn editor_preview(
     stream: State<'_, StreamControl>,
     path: String,
     text: String,
+    simulation: Option<f64>,
 ) -> Result<Preview, String> {
     let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     if guard.active != path {
         return Err("预览配置已切换".into());
     }
-    guard.active_mut()?.render_preview(text, || read_preview_telemetry(&stream.0))
+    guard.active_mut()?.render_preview(text, || simulation.map(simulated_state).unwrap_or_else(||read_preview_telemetry(&stream.0)))
 }
 
 #[tauri::command]
@@ -3418,6 +3480,8 @@ fn main() {
             editor_graph_reorder,
             editor_preview_frame,
             editor_preview_live,
+            editor_dial_template,
+            editor_dial_art,
             editor_snap_boxes,
             editor_hit_test,
             editor_stream_start,

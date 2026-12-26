@@ -690,7 +690,11 @@ impl<'a> RenderedHits<'a, '_> {
                 color, background, gauge, ..
             } => {
                 white(color);
-                if let Some(spec) = gauge {white(&mut spec.alert);}
+                if let Some(spec) = gauge {
+                    white(&mut spec.alert);
+                    white(&mut spec.mid);
+                    if let Some(pointer)=&mut spec.pointer {white(pointer);}
+                }
                 if let Some(track) = background {
                     white(track);
                 }

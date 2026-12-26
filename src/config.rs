@@ -125,6 +125,11 @@ pub struct Gauge {
     pub thickness: f32,
     pub warning: f32,
     pub alert: Color,
+    pub palette: String,
+    pub caution: Option<f32>,
+    pub mid: Color,
+    pub pointer: Option<Color>,
+    pub labels: usize,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1055,7 +1060,7 @@ fn parse_kind(fields: &Fields<'_>, kind: &str) -> Result<NodeKind, Diagnostic> {
         "video" => &["path", "width", "height", "fit"],
         "image" => &["path", "width", "height", "fit"],
         "progress" => &[
-            "gauge","startAngle","endAngle","ticks","thickness","warning","alertColor",
+            "gauge","startAngle","endAngle","ticks","thickness","warning","alertColor","palette","caution","midColor","pointerColor","scaleLabels",
             "width",
             "height",
             "value",
@@ -1197,13 +1202,26 @@ fn parse_kind(fields: &Fields<'_>, kind: &str) -> Result<NodeKind, Diagnostic> {
                 let ticks = fields.optional("ticks", |v| v.as_u64().filter(|t|(8..=120).contains(t)).ok_or("expected integer 8..120"))?.unwrap_or(48);
                 let thickness = fields.optional("thickness",parse_number)?.unwrap_or(12.0);
                 if !(1.0..=48.0).contains(&thickness) { return Err(fields.error("thickness","expected 1..48 px")); }
+                let palette=fields.optional("palette",parse_text)?.unwrap_or_else(||"solid".into());
+                if !matches!(palette.as_str(),"solid"|"zones"|"gradient"){
+                    return Err(fields.error("palette","expected solid, zones or gradient"));
+                }
+                let warning=fields.optional("warning",parse_number)?.unwrap_or(80.);
+                let caution=fields.optional("caution",parse_number)?;
+                if caution.is_some_and(|v|v>=warning){
+                    return Err(fields.error("caution","预警值必须小于告警值"));
+                }
                 Some(Gauge {
+                    palette,caution,warning,
+                    mid:fields.optional("midColor",parse_color)?.unwrap_or(Color([255,195,78,255])),
+                    pointer:fields.optional("pointerColor",parse_color)?,
+                    labels:fields.optional("scaleLabels",|v|v.as_u64().filter(|n|*n<=10).ok_or("expected integer 0..10"))?.unwrap_or(0) as usize,
                     style, start, end, ticks:ticks as usize, thickness,
-                    warning:fields.optional("warning",parse_number)?.unwrap_or(80.0),
+
                     alert:fields.optional("alertColor",parse_color)?.unwrap_or(Color([255,119,91,255])),
                 })
             } else {
-                if ["startAngle","endAngle","ticks","thickness","warning","alertColor"].iter().any(|k|fields.object.contains_key(*k)){
+                if ["startAngle","endAngle","ticks","thickness","warning","alertColor","palette","caution","midColor","pointerColor","scaleLabels"].iter().any(|k|fields.object.contains_key(*k)){
                     return Err(fields.error("gauge","gauge style required for gauge parameters"));
                 }
                 None

@@ -146,6 +146,7 @@
 
   // Keep text, not rendered images, file handles or applied snapshots.
   function reset() {
+    if(previewLoad!==null)simulate(false);
     clearSelection();
     generation = -1; entries = []; index = -1; rows = []; typing = 0;
     query.value = ''; collapsed.clear(); undo.disabled = redo.disabled = true;
@@ -885,6 +886,79 @@
   });
   viewport.addEventListener('lostpointercapture',()=>{pan=null;marquee=null;draw();});
 
+  const library=byId('dial-library'),sim=byId('simulate'),slider=byId('sim-load'),play=byId('sim-play');
+  let playing=false,phase=0;
+  function showLoad(value){
+    previewLoad=value;
+    slider.value=value;
+    byId('sim-percent').textContent=value+'%';
+    livePreviewNeeded=true;
+    void refreshLivePreview();
+  }
+  function simulate(enabled){
+    playing=enabled;
+    phase=0;
+    sim.textContent=enabled?'退出模拟':'▷ 模拟';
+    sim.setAttribute('aria-pressed',String(enabled));
+    byId('sim-strip').hidden=!enabled;
+    play.textContent='暂停';
+    if(enabled)showLoad(50);
+    else{
+      previewLoad=null;livePreviewNeeded=true;void refreshLivePreview();
+    }
+  }
+  sim.onclick=()=>simulate(previewLoad===null);
+  play.onclick=()=>{
+    playing=!playing;play.textContent=playing?'暂停':'播放';
+  };
+  slider.oninput=()=>{
+    playing=false;play.textContent='播放';
+    phase=Math.asin((Number(slider.value)-50)/50);
+    showLoad(Number(slider.value));
+  };
+  setInterval(()=>{
+    if(document.hidden||parking||livePreviewInFlight||gesture||dragBusy()||library.open||previewWork)return;
+    if(playing){
+      phase+=.14;showLoad(Math.round(50+50*Math.sin(phase)));
+    } else if(livePreviewNeeded)void refreshLivePreview();
+  },240);
+  byId('templates').onclick=async()=>{
+    if(blocked())return;
+    library.showModal();
+    const images=library.querySelectorAll('img');
+    if(!images[0].src){
+      try{
+        const art=await invoke('editor_dial_art');
+        images.forEach((img,i)=>img.src='data:image/png;base64,'+art[i]);
+      }catch(e){setNotice(errorMessage(e),true);}
+    }
+  };
+  byId('close-library').onclick=()=>library.close();
+  for(const [id,name,info] of [
+    ['tide','潮汐','温度 · 渐变双环'],['linen','象牙白','转速 · 机械指针'],
+    ['orbit','双星','双核负载 · 点阵'],['grid','脉冲','功耗 · 分段能量条']
+  ]){
+    const card=document.createElement('button');
+    card.dataset.dial=id;
+    const image=new Image();image.alt='';
+    const title=document.createElement('strong');title.textContent=name;
+    const detail=document.createElement('small');detail.textContent=info;
+    card.append(image,title,detail);
+    card.onclick=async()=>{
+      const gen=documentGeneration,old=source.value;
+      try{
+        const next=await invoke('editor_dial_template',{id});
+        if(!library.open||gen!==documentGeneration||old!==source.value)return;
+        library.close();
+        if(blocked())return;
+        typing=0;graphSelection=null;collapsed.clear();query.value='';
+        source.value=next;source.dispatchEvent(new Event('input'));
+        typing=0;
+        setNotice('已载入「'+name+'」草稿 · 可撤销，保存将写回当前文件');
+      }catch(e){library.close();setNotice(errorMessage(e),true);}
+    };
+    byId('dial-cards').append(card);
+  }
   window.studio = { gallery, loadTargets, snapPoint, reset, begin, sync, layers, filter, pick, outline, measure, moving: () => !!gesture };
   if (openedPath) { begin(); updateDocumentState(); if (editorView === 'graph') void refreshGraphModel(); }
 })();

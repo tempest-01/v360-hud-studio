@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "mask": "circle",
+  "background": "#F5EDDC",
+  "nodes": [
+    {
+      "id": "rpm",
+      "type": "progress",
+      "gauge": "needle",
+      "x": 35.0,
+      "y": 46.0,
+      "width": 410,
+      "height": 410,
+      "thickness": 13,
+      "data": "cpu.fan.rpm",
+      "fallback": 1680,
+      "background": "#D6CCB6",
+      "color": "#263B39",
+      "palette": "zones",
+      "midColor": "#C67F16",
+      "alertColor": "#CF482B",
+      "warning": 2400,
+      "caution": 1800,
+      "max": 3000,
+      "pointerColor": "#CF482B",
+      "ticks": 60,
+      "startAngle": -115,
+      "endAngle": 115,
+      "scaleLabels": 6
+    },
+    {
+      "id": "title",
+      "type": "text",
+      "text": "CPU FAN",
+      "x": 125,
+      "y": 283,
+      "width": 230,
+      "size": 17,
+      "font": "latin",
+      "align": "center",
+      "color": "#CF482B"
+    },
+    {
+      "id": "number",
+      "type": "text",
+      "text": "",
+      "x": 125,
+      "y": 312,
+      "width": 230,
+      "size": 40,
+      "font": "latin",
+      "align": "center",
+      "color": "#263B39",
+      "data": "cpu.fan.rpm",
+      "fallback": "1680 RPM"
+    },
+    {
+      "type": "rect",
+      "id": "divider",
+      "x": 186,
+      "y": 378,
+      "width": 108,
+      "height": 3,
+      "color": "#CF482B"
+    },
+    {
+      "id": "tag",
+      "type": "text",
+      "text": "SERIES  02",
+      "x": 125,
+      "y": 395,
+      "width": 230,
+      "size": 13,
+      "font": "latin",
+      "align": "center",
+      "color": "#263B39"
+    }
+  ]
+}

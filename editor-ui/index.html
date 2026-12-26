@@ -181,11 +181,20 @@
           <button id="view-graph" type="button" aria-pressed="true">图形属性</button>
           <button id="view-jsonc" type="button" aria-pressed="false">文本编辑</button>
         </div>
+        <div class="dial-actions">
+          <button id="templates">模板库</button>
+          <button id="simulate" aria-pressed="false" title="仅替换编辑预览读数，不影响推屏">▷ 模拟</button>
+        </div>
         <div class="magnet-tools">
           <button id="snap-selection" aria-pressed="true" title="吸附至其他图层或画布，拖动时 Alt 暂停">吸附</button>
           <button id="guide-lines" aria-pressed="true" title="显示动态对齐线">辅助线</button>
         </div>
         <label class="toggle safe-toggle"><input id="show-safe-area" type="checkbox" checked> 安全区</label>
+      </div>
+      <div id="sim-strip" hidden>
+        <strong>模拟预览</strong><button id="sim-play">暂停</button>
+        <input type="range" min="0" max="100" value="50" id="sim-load" aria-label="模拟负载">
+        <output id="sim-percent">50%</output><small>仅预览</small>
       </div>
       <div class="preview-wrap">
         <div id="viewport-tools">
@@ -308,5 +317,10 @@
   </dialog>
 <div id="layer-menu" hidden></div>
 <dialog id="rename-dialog"><form><h2>重命名图层</h2><input required maxlength="64" aria-label="图层名称" id="layer-id"><div class="selection-row"><button type="button" id="rename-cancel">取消</button><button class="primary">确定</button></div></form></dialog>
+<dialog id="dial-library">
+  <div class="gallery-header"><h2>仪表盘模板</h2><button id="close-library">关闭</button></div>
+  <p class="secondary">选择模板替换当前草稿，可撤销。保存时会写回当前文件。</p>
+  <div id="dial-cards"></div>
+</dialog>
 </body>
 </html>

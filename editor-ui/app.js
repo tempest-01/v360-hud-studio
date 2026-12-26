@@ -218,7 +218,7 @@ function updateDocumentState() {
 
 const GAUGE_STYLES = {ticks:'精密刻度',arc:'流光圆弧',double:'双环轨道',dots:'霓虹点阵',needle:'机械指针',bars:'能量条'};
 const GRAPH_FIELDS = {
-  gauge:['gauge','startAngle','endAngle','thickness','ticks','warning','alertColor','x','y','width','height','data','value','min','max','fallback','color','background'],
+  gauge:['gauge','startAngle','endAngle','thickness','ticks','scaleLabels','palette','caution','warning','midColor','alertColor','pointerColor','x','y','width','height','data','value','min','max','fallback','color','background'],
   text: ['text','x','y','size','width','color','font','align','anchor','precision','data','unit','fallback'],
   rect: ['x','y','width','height','color'],
   polygon: ['x','y','points','color'],
@@ -232,7 +232,7 @@ const GRAPH_FIELDS = {
   fragment: ['x','y'],
 };
 const GRAPH_SELECT = {
-  gauge:Object.keys(GAUGE_STYLES),
+  palette:['solid','zones','gradient'],gauge:Object.keys(GAUGE_STYLES),
   align:['left','center','right'], anchor:['top','bottom'], fit:['cover','contain','center','fill'],
   direction:['up','down','left','right'],
 };
@@ -241,7 +241,7 @@ const GRAPH_KIND_LABELS = {
   line:'直线', arrow:'箭头', icon:'图标', group:'分组', fragment:'共享片段实例',
 };
 const GRAPH_FIELD_LABELS = {
-  gauge:'仪表样式',ticks:'刻度 / 分段数',startAngle:'起始角度',endAngle:'结束角度',thickness:'粗细 (px)',warning:'变色阈值',alertColor:'阈值颜色',
+  palette:'配色模式',midColor:'预警色',pointerColor:'指针颜色',caution:'预警值',scaleLabels:'刻度分区',gauge:'仪表样式',ticks:'刻度 / 分段数',startAngle:'起始角度',endAngle:'结束角度',thickness:'粗细 (px)',warning:'变色阈值',alertColor:'阈值颜色',
   text:'文本内容', x:'横向位置 X', y:'纵向位置 Y', size:'字号 / 尺寸', width:'宽度', height:'高度',
   color:'颜色', background:'背景色', font:'字体', align:'水平对齐', anchor:'垂直锚点',
   data:'数据绑定', unit:'单位', fallback:'缺省文本', fit:'适配方式', direction:'方向',
@@ -249,7 +249,7 @@ const GRAPH_FIELD_LABELS = {
   path:'素材路径', name:'图标名称', x2:'终点 X', y2:'终点 Y',
 };
 const GRAPH_SELECT_LABELS = {
-  gauge:GAUGE_STYLES,
+  palette:{solid:'整圈变色',zones:'三段色带',gradient:'连续渐变'},gauge:GAUGE_STYLES,
   align:{left:'左对齐',center:'居中',right:'右对齐'},
   anchor:{top:'顶部对齐（文字在锚点下方）',bottom:'底部对齐（文字底边贴近锚点）'},
   fit:{cover:'裁剪填满',contain:'等比完整显示',center:'居中原始尺寸',fill:'拉伸填满'},
@@ -276,7 +276,7 @@ const GRAPH_DATA_OPTIONS = [
   ['sys.online', '系统遥测在线'],
 ];
 const GRAPH_FONT_OPTIONS = ['title','label_cn','big_cn','latin','latin_small','value','value_small','metric','metric_small'];
-const GRAPH_COLOR_KEYS = new Set(['color', 'background','alertColor']);
+const GRAPH_COLOR_KEYS = new Set(['color', 'background','alertColor','midColor','pointerColor']);
 const GRAPH_COLOR_PATTERN = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
 const fieldLabel = (key) => GRAPH_FIELD_LABELS[key] || key;
 const kindLabel = (kind) => GRAPH_KIND_LABELS[kind] || kind;
@@ -559,8 +559,10 @@ function graphFieldValue(node, key) {
 function graphFieldGroups(kind) {
   const fields = GRAPH_FIELDS[kind] ?? [];
   const groups = [
-    ['仪表参数',['gauge','startAngle','endAngle','thickness','ticks','warning','alertColor']],
-    ['内容', ['text','name','path','data','unit','fallback','precision','labels']],
+    ['传感器',['data','min','max','value','fallback','unit','precision']],
+    ['仪表参数',['gauge','startAngle','endAngle','thickness','ticks','scaleLabels','pointerColor']],
+    ['阈值与配色',['palette','caution','warning','midColor','alertColor']],
+    ['内容', ['text','name','path','labels']],
     ['位置与尺寸', ['x','y','width','height','size','x2','y2','points','radius']],
     ['外观', ['color','background','font','align','anchor','fit','direction']],
   ];
@@ -735,9 +737,10 @@ function renderGraphProperties(node) {
   const heading = document.createElement('h3'); heading.className = 'graph-field-group'; heading.textContent = groupLabel;
   group.append(heading);
   for (const key of keys) {
-    if (node.fields?.gauge==='bars' && ['startAngle','endAngle'].includes(key)) continue;
+    if (node.fields?.gauge==='bars' && ['startAngle','endAngle','scaleLabels'].includes(key)) continue;
     const row = document.createElement('label');
-    if (['text', 'path', 'data', 'font', 'color', 'background', 'points'].includes(key)) {
+    if(key==='pointerColor' && node.fields?.gauge!=='needle')continue;
+    if (['text', 'path', 'data', 'font', 'color', 'background', 'points','midColor','pointerColor','alertColor','palette'].includes(key)) {
       row.className = 'graph-property-wide';
     }
     const caption = document.createElement('span'); caption.textContent = key==='fallback' && node.kind==='progress' ? '缺省值' : fieldLabel(key); row.append(caption);
@@ -764,7 +767,20 @@ function renderGraphProperties(node) {
     let input;
     if (key === 'data') {
       input = document.createElement('select');
-      const options = GRAPH_DATA_OPTIONS.slice();
+      const options = GRAPH_DATA_OPTIONS.filter(([key])=>node.kind==='text'||key!=='sys.online');
+      for(const sensor of catalogReport?.sensors||[]){
+        options.push(['lhm.'+sensor.id,sensor.hardware+' · '+sensor.name+' ('+sensor.kind+')']);
+      }
+      const hints={'cpu.power':'0–250 W','gpu.power':'0–450 W','pump.rpm':'0–4000 RPM'};
+      const hint=document.createElement('small');hint.className='binding-hint';
+      const updateHint=()=>{
+        const data=input.value;
+        hint.textContent=!data?'未绑定 · 使用固定内容':data.startsWith('lhm.')?'硬件目录 · 不参与模拟':
+          data+'  ·  '+(hints[data]||(data.endsWith('rpm')?'0–3000 RPM':data.endsWith('temp')?'0–100 °C':
+          data.endsWith('_mb')?'MB':data==='sys.online'?'在线状态':'0–100 %'));
+      };
+      row.append(hint);input.addEventListener('change',updateHint);
+      queueMicrotask(updateHint);
       const current = value == null ? '' : String(value);
       if (current && !options.some(([optionValue]) => optionValue === current)) {
         options.push([current, `当前值：${current}`]);
@@ -797,7 +813,9 @@ function renderGraphProperties(node) {
     if (key === 'points') input.value = Array.isArray(value) ? value.map(p=>p.join(',')).join('\n') : '';
     else input.value = value == null ? '' : String(value);
     const stage = bindGraphField(node, key, input);
-    const ranges={startAngle:[-180,165],endAngle:[-165,180],ticks:[8,120],thickness:[1,48]};
+    if(key==='caution')input.placeholder='自动';
+    if(key==='scaleLabels')input.title='0 关闭数字刻度，1–10 设置分区数';
+    const ranges={scaleLabels:[0,10],startAngle:[-180,165],endAngle:[-165,180],ticks:[8,120],thickness:[1,48]};
     if (node.fields?.gauge && ranges[key]) {
       const slider=document.createElement('input');
       slider.type='range'; [slider.min,slider.max]=ranges[key]; slider.value=input.value;
@@ -955,7 +973,7 @@ function parseGraphField(key, raw, invalid) {
     if (!/^[0-6]$/.test(raw)) throw new Error('小数位数必须是 0–6 的整数；留空恢复默认');
     return Number(raw);
   }
-  if (['x','y','width','height','size','x2','y2','value','min','max','radius','ticks','thickness','startAngle','endAngle','warning'].includes(key)) {
+  if (['x','y','width','height','size','x2','y2','value','min','max','radius','ticks','thickness','startAngle','endAngle','warning','caution','scaleLabels'].includes(key)) {
     const value = Number(raw);
     if (!Number.isFinite(value)) throw new Error(fieldLabel(key) + '必须是有限数字');
     return value;
@@ -1346,7 +1364,7 @@ async function renderPreview(text, ticket, path) {
     if (ticket === revision) setPreviewStatus('正在渲染…');
   }, 260);
   try {
-    const result = await invoke(COMMAND.preview, { path, text });
+    const result = await invoke(COMMAND.preview, { path, text, simulation:previewLoad });
     if (ticket !== revision) return;
     if (!Array.isArray(result?.diagnostics)) throw new Error('预览响应缺少诊断列表');
     if (result.pngBase64 == null) {
@@ -1437,14 +1455,14 @@ async function schedulePreview(immediate = false, retainSelectionPath = null) {
   }
 }
 
+let previewLoad=null;
 let livePreviewNeeded = false;
 let livePreviewHadError = false;
 let livePreviewInFlight = false;
 async function refreshLivePreview() {
   if (parking || !invoke || !livePreviewNeeded || !openedPath || livePreviewInFlight || previewWork || previewDelayCancel ||
       frame?.revision !== revision || dragBusy() || fileBusy || documentAction || graphPending ||
-      document.visibilityState === 'hidden' ||
-      document.activeElement?.matches?.('input,textarea,select,[contenteditable="true"]')) return;
+      document.visibilityState === 'hidden' || window.studio?.moving()) return;
   const ticket = revision;
   const text = source.value;
   const path = openedPath;
@@ -1452,7 +1470,7 @@ async function refreshLivePreview() {
   livePreviewNeeded = false;
   livePreviewInFlight = true;
   try {
-    const base64 = await enqueuePreview(() => invoke(COMMAND.previewLive, { path, text }));
+    const base64 = await enqueuePreview(() => invoke(COMMAND.previewLive, { path, text, simulation:previewLoad }));
     if (ticket !== revision || text !== source.value) return;
     if (base64 != null) {
       const image = await decodeFrame(base64);
@@ -1468,6 +1486,7 @@ async function refreshLivePreview() {
       livePreviewHadError = false;
       setPreviewStatus(isDirty() ? '草稿预览 · 尚未写入文件' : '预览已更新');
     }
+    if(base64!=null && !window.studio?.moving())void window.studio?.loadTargets(text,ticket);
     if (base64 != null && oldMarker) await retainPreviewSelection(oldMarker, oldMarker.path, ticket, text, true);
   } catch (error) {
     if (ticket !== revision) return;

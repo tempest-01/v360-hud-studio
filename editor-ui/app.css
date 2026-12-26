@@ -618,7 +618,7 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#08
 #graph-properties>button {margin:10px 10px 0;color:var(--accent)}
 #selection-tools {flex:none;max-height:100%;overflow:auto}
 #selection-tools:has(#arrange:not([hidden])) {flex:1}
-#gauge-gallery {width:min(665px,94vw);max-height:94vh;overflow:auto;padding:22px;border-radius:15px;background:var(--panel);color:var(--text)}
+#gauge-gallery {max-width:94vw;width:min(665px,94vw);max-height:94vh;overflow:auto;padding:22px;border-radius:15px;background:var(--panel);color:var(--text)}
 .gallery-header,.gallery-actions {display:flex;justify-content:space-between;align-items:center;gap:10px}
 .gallery-header h2 {font-size:17px}
 #gauge-cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
@@ -704,3 +704,21 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#08
 #graph-nodes .layer-name {text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
 #layer-menu button {padding-inline:12px}
 #rename-dialog::backdrop {background:#050b1480}
+
+/* Dashboard gallery and editor-only telemetry controls */
+.dial-actions {display:flex;gap:4px;align-items:center}
+.dial-actions button,#sim-strip button {font-size:12px;padding:3px 8px;min-height:27px}
+#simulate[aria-pressed=true],#sim-strip strong {color:var(--accent)}
+#sim-strip:not([hidden]) {display:flex;align-items:center;gap:9px;padding:5px 14px;background:var(--selected);font-size:12px;flex:none}
+#sim-load {flex:1;min-width:40px;width:0;accent-color:var(--accent);padding:0;cursor:pointer}
+#sim-percent {min-width:36px;text-align:right;font-variant-numeric:tabular-nums}
+#dial-library {max-width:94vw;width:min(790px,94vw);background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:17px;padding:22px}
+#dial-library::backdrop {background:#0009149c;backdrop-filter:blur(5px)}
+#dial-cards {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:20px}
+#dial-cards button {grid-template-columns:minmax(0,1fr);white-space:normal;display:grid;justify-items:center;gap:8px;padding:16px 10px;border-radius:12px}
+#dial-cards button:hover {border-color:var(--accent);background:var(--selected)}
+#dial-cards img {width:100%;border-radius:50%;margin-bottom:8px}
+#dial-cards small,.binding-hint {font-size:11px;color:var(--muted)}
+.binding-hint {display:block;overflow-wrap:anywhere}
+@media(max-width:1050px){.canvas-toolbar h2 small,#sim-strip small {display:none}}
+@media(max-width:800px){#dial-cards {grid-template-columns:1fr 1fr} #dial-cards img{max-width:120px}}

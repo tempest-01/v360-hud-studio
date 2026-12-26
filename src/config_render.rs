@@ -331,6 +331,10 @@ impl ConfigRenderer {
                     );
                     continue;
                 }
+                NodeKind::Progress { gauge: Some(ref spec), .. } if spec.labels>0 => {
+                    self.fonts.get_or_insert_with(Fonts::load);
+                    LayerAsset::None
+                }
                 NodeKind::Text {
                     ref font,
                     ref data,
@@ -653,7 +657,26 @@ impl Layer {
                 if let Some(spec) = gauge {
                     let fraction = current.map(|v| ((v - f64::from(*min)) / (f64::from(*max) - f64::from(*min))).clamp(0.,1.) as f32).unwrap_or(0.);
                     let active = if current.is_some_and(|v|v>=f64::from(spec.warning)) { spec.alert } else { *color };
-                    paint_gauge(canvas, bounds, spec, fraction, active, *background);
+                    let sample = |u:f32| gauge_color(spec,*color,*min,*max,u,active);
+                    paint_gauge(canvas, bounds, spec, fraction, &sample, *background);
+                    if spec.labels>0 && spec.style!="bars" {
+                        if let Some(fonts)=fonts {
+                            let radius=width.min(*height)*0.5;
+                            let size=(radius*0.092).clamp(9.,18.);
+                            let inset=radius-spec.thickness*1.65-size*1.65;
+                            if inset>size {
+                                for i in 0..=spec.labels {
+                                    if i==spec.labels && spec.end-spec.start>=359.9 {continue;}
+                                    let u=i as f32/spec.labels as f32;
+                                    let (s,c)=(spec.start+(spec.end-spec.start)*u).to_radians().sin_cos();
+                                    let origin=[x+width*0.5+s*inset-size*2.,y+height*0.5-c*inset-size*0.6];
+                                    let label=format!("{:.0}",min+(max-min)*u);
+                                    paint_text(Some(canvas),&label,origin,size,Some(size*4.),Align::Center,
+                                        sample(u),fonts.metric.font(),&fonts.label_cn);
+                                }
+                            }
+                        }
+                    }
                     return;
                 }
                 if let Some(track) = background {
@@ -1239,6 +1262,29 @@ mod tests {
     }
 
     #[test]
+    fn gauge_palettes_and_ranges(){
+        let mut doc=serde_json::json!({"version":1,"nodes":[{
+            "type":"progress","id":"test","gauge":"bars","width":200,"height":32,"value":100,
+            "x":100,"y":200,"palette":"zones","color":"#00FF00","midColor":"#FFFF00","alertColor":"#FF0000",
+            "caution":50,"warning":80,"ticks":10,"thickness":12
+        }]});
+        let paint=|doc:&serde_json::Value|{
+            let report=parse_jsonc(&doc.to_string()).unwrap();
+            assert!(report.diagnostics.is_empty(),"{:?}",report.diagnostics);
+            ConfigRenderer::from_editor(report.config,"test",&BTreeMap::new()).render(&HudState::default())
+        };
+        let bars=paint(&doc);
+        assert_eq!(bars.get_pixel(105,216).0,[0,255,0]);
+        assert_eq!(bars.get_pixel(205,216).0,[255,255,0]);
+        assert_eq!(bars.get_pixel(265,216).0,[255,0,0]);
+        doc["nodes"][0]["palette"]="gradient".into();
+        let shade=paint(&doc).get_pixel(145,216).0;
+        assert!(shade[0]>0 && shade[0]<255 && shade[1]==255);
+        doc["nodes"][0]["caution"]=90.into();
+        assert!(!parse_jsonc(&doc.to_string()).unwrap().diagnostics.is_empty());
+    }
+
+    #[test]
     fn gauges_render_six_shapes_with_threshold_and_visibility() {
         let mut outputs = std::collections::HashSet::new();
         for style in ["ticks","arc","double","dots","needle","bars"] {
@@ -1313,12 +1359,29 @@ fn samples(first: f32, last: f32, limit: u32) -> std::ops::Range<u32> {
 }
 
 /// Sample in display coordinates. Restrict work to the visible canvas even for oversized layers.
+fn gauge_color(spec:&crate::config::Gauge,base:Color,min:f32,max:f32,u:f32,active:Color)->Color{
+    if spec.palette=="solid" {return active;}
+    let v=min+(max-min)*u;
+    let mid=spec.caution.unwrap_or(min+(spec.warning-min)*0.65);
+    if v>=spec.warning{return spec.alert;}
+    if spec.palette=="zones"{return if v>=mid{spec.mid}else{base};}
+    let (from,to,t)=if v<mid{
+        (base,spec.mid,(v-min)/(mid-min))
+    }else{
+        (spec.mid,spec.alert,(v-mid)/(spec.warning-mid))
+    };
+    Color(std::array::from_fn(|i|{
+        let a=from.0[i] as f32;
+        (a+(to.0[i] as f32-a)*t.clamp(0.,1.)).round() as u8
+    }))
+}
+
 fn paint_gauge(
     canvas: &mut RgbImage,
     [x, y, w, h]: [f32; 4],
     spec: &crate::config::Gauge,
     fraction: f32,
-    active: Color,
+    sample: &dyn Fn(f32)->Color,
     track: Option<Color>,
 ) {
     let style = spec.style.as_str();
@@ -1338,7 +1401,9 @@ fn paint_gauge(
         }
         for px in samples(x, x + w, WIDTH) {
             let dx = px as f32 + 0.5 - center[0];
+            let at;
             let on = if bars {
+                at=dx/w+0.5;
                 let v = (dx / w + 0.5) * ticks;
                 if v.fract() > 0.80 {
                     continue;
@@ -1356,7 +1421,7 @@ fn paint_gauge(
                             && dx * sin - dy * cos > 0.
                             && r < radius - thick))
                 {
-                    store(canvas, px, py, active);
+                    store(canvas, px, py, spec.pointer.unwrap_or_else(||sample(fraction)));
                     continue;
                 }
                 if r < inner {
@@ -1367,6 +1432,7 @@ fn paint_gauge(
                     continue;
                 }
                 let u = deg / span;
+                at=u;
                 let distance = radius - r;
                 let v = u * ticks;
                 let mask = match style {
@@ -1400,7 +1466,7 @@ fn paint_gauge(
                 }
                 fraction > 0. && u <= fraction
             };
-            if let Some(color) = if on { Some(active) } else { track } {
+            if let Some(color) = if on { Some(sample(at)) } else { track } {
                 store(canvas, px, py, color)
             }
         }
