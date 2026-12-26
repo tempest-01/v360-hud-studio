@@ -7,6 +7,7 @@
   <title>V360 HUD</title>
   <link rel="stylesheet" href="app.css">
   <script src="app.js" defer></script>
+  <script src="studio.js" defer></script>
 </head>
 <body>
   <header class="brand-bar">
@@ -14,6 +15,11 @@
       <img class="brand-mark" alt="" width="34" height="34" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABLUlEQVR42u2bwRHCQAhFU4I3G7AvS7IMu7AJG/BoBd4cnUkBkUUgwL7McDX8tywbWVgWntjncDx9tmwqsVKbVngpEBpB58d9tdIwRoSOWnoQHqI1MNIItxY9CiO1eG1+SAVh1FGr7D/6jt3Fex2Du0GQOuMlXPvuMPFRwjV+tBUfAiG7eKlfrcW7QKgm3hzC1g9nFS/xtfXqm0VBZfESvwHQde+b5IIOq6+OAs/Vv1xvKguNAgA4hn8GAD+3QZfkJ40CAHQ9/lR5AAAAsDkBnq93iJmfBAAw2gLZAbjnAABUBWD1IVQJAF+CnWsBf/8Z6hIFaeoBZcpiU5fEKIpSFgcAV2NcjnI9ToMELTI0SdEmR6MkrbI0S9Muz8AEIzMMTTE2x+Ako7MMT0/wfAHMTms3J/iRLgAAAABJRU5ErkJggg==">
       <h1>V360 HUD Studio</h1>
       <span class="brand-caption">适配已验证的瓦尔基里 V360 水冷屏 · 非官方工具</span>
+    </div>
+    <div class="studio-tools">
+      <button id="undo-edit" title="撤销 Ctrl+Z" disabled>↶ 撤销</button>
+      <button id="redo-edit" title="重做 Ctrl+Y" disabled>↷ 重做</button>
+      <button id="theme" title="切换界面主题">浅色</button>
     </div>
     <span class="device-caption"><span class="device-ring" aria-hidden="true"></span>V360 <span class="device-detail">· 480 × 480 圆屏</span></span>
   </header>
@@ -44,7 +50,7 @@
       <span id="sensor-profile" class="state" hidden>未随包提供传感器桥</span>
       <span id="stream-badge" class="state stream-badge" data-kind="idle" role="status">推屏未启动</span>
       <div class="actions">
-        <button id="apply-scene" class="apply-button" type="button" aria-describedby="canvas-hint" disabled>应用到屏幕</button>
+        <button id="apply-scene" class="apply-button" type="button" aria-describedby="canvas-hint" disabled>更新推屏场景</button>
         <button id="stream-start" class="stream-button" type="button" aria-describedby="stream-status" disabled>启动推屏</button>
         <button id="stream-stop" class="stream-button" type="button" aria-describedby="stream-status" disabled>停止推屏</button>
         <details id="stream-settings" class="stream-settings">
@@ -128,11 +134,13 @@
     <aside class="pane layer-pane" aria-labelledby="layers-title">
       <div class="pane-bar">
         <h2 id="layers-title"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5zm-9 9 9 5 9-5M3 16l9 5 9-5"/></svg>图层</h2>
+        <button id="dock-position" title="切换图层停靠位置">移到底部</button>
       </div>
       <div class="layer-controls">
         <label for="scene-list" class="eyebrow">布局列表</label>
         <select id="scene-list" disabled><option value="">暂无已打开的配置</option></select>
       </div>
+      <div id="resize-layers" role="separator" tabindex="0" aria-label="调整图层区域，双击重置"></div>
       <div id="graph-editor">
         <div class="graph-toolbar">
           <label for="graph-add-type" class="sr-only">新增元素类型</label>
@@ -155,7 +163,10 @@
           <p class="secondary graph-background-hint">背景等比铺满圆屏，可拖动取景；普通图层的安全区不变。</p>
         </section>
         <div class="layer-browser">
-          <p class="eyebrow layer-heading">当前布局</p>
+          <div class="layer-heading">
+            <input id="layer-query" type="search" aria-label="搜索图层" placeholder="搜索 · Ctrl / Shift 多选">
+            <button id="locate-layer" title="定位选中图层">定位</button>
+          </div>
           <ul id="graph-nodes" aria-label="布局元素"></ul>
         </div>
         <div id="graph-layer-actions" class="layer-order" hidden></div>
@@ -191,6 +202,22 @@
       <div class="graph-background-adjust-row" id="graph-background-adjust-row" hidden>
         <button type="button" id="graph-background-adjust" disabled>调整背景</button>
       </div>
+      <section id="selection-tools" hidden>
+        <strong id="selection-count"></strong>
+        <div class="selection-row">
+          <button id="make-group">编组</button><button id="break-group">解组</button>
+          <button id="clear-selection">取消多选</button>
+        </div>
+        <div id="arrange">
+          <div class="selection-row">
+            <button data-arrange="left">左对齐</button><button data-arrange="center">水平居中</button><button data-arrange="right">右对齐</button>
+            <button data-arrange="top">顶对齐</button><button data-arrange="middle">垂直居中</button><button data-arrange="bottom">底对齐</button>
+          </div>
+          <div class="selection-row"><button data-arrange="spaceX">横向等距</button><button data-arrange="spaceY">纵向等距</button></div>
+          <label><input type="checkbox" id="snap-selection" checked> 移动时吸附画布中心</label>
+          <p class="secondary">拖动选框整体移动。按 Alt 暂停吸附，Esc 取消。编组需要同级连续图层。</p>
+        </div>
+      </section>
       <form id="graph-properties"><p class="secondary">选中图层后可编辑属性。</p></form>
     </aside>
 

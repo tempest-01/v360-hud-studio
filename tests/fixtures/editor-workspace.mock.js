@@ -152,6 +152,14 @@
           return observed;
         }
         case 'editor_applied_scene_status': return applied;
+        case 'editor_graph_selection': {
+          const layout = JSON.parse(args.text);
+          if (args.operation !== 'group') throw new Error('unexpected selection operation');
+          const first = Number(args.paths[0].match(/\d+/)[0]);
+          const children = layout.nodes.splice(first,args.paths.length);
+          layout.nodes.splice(first,0,{type:'group',id:args.name,x:0,y:0,children});
+          return JSON.stringify(layout);
+        }
         case 'editor_graph_model': {
           const items = JSON.parse(args.text).nodes;
           if (items[0].id === pauseModelFor) await new Promise(resolve => { modelReply = resolve; });

@@ -198,6 +198,7 @@ function updateDocumentState() {
   sceneList.value = openedPath || '';
   if (parkButton) parkButton.disabled = !lifecycleReady || parking || !openedPath || controlsBusy;
   applyButton.disabled = controlsBusy || !openedPath || dirty || !savedOnDisk;
+  window.studio?.sync(controlsBusy);
   viewGraphButton.disabled = controlsBusy;
   viewJsoncButton.disabled = controlsBusy || graphDraftFields.size > 0;
   graphProperties.inert = fileBusy || documentAction || mediaPickerBusy || graphPending > propertyPending;
@@ -874,19 +875,25 @@ async function refreshGraphModel() {
       name.textContent = node.id;
       button.append(glyph, name);
       if (focusPath === node.path) selectedButton = button;
-      button.addEventListener('click', () => { if (currentGraphNode(node, generation)) void selectGraphNode(node); });
+      button.addEventListener('click', event => {
+        if (!currentGraphNode(node, generation)) return;
+        if (!window.studio?.pick(node, event)) void selectGraphNode(node);
+      });
       li.append(button); graphNodes.append(li);
     }
     renderGraphProperties(selected);
+    graphSummary.dataset.invalid = model.diagnostics.length ? 'yes' : '';
+    window.studio?.layers(model.nodes, text);
     selectedButton?.focus({ preventScroll: true });
-    graphSummary.textContent = model.diagnostics.length ? `有 ${model.diagnostics.length} 项校验问题；修正 JSONC 后可继续图形编辑` : `${model.nodes.length} 个元素 · 修改仍为未保存草稿`;
+    graphSummary.textContent = model.diagnostics.length ? `有 ${model.diagnostics.length} 项校验问题；修正 JSONC 后可继续图形编辑` : `${model.nodes.length} 个元素 · 拖动仅修改草稿`;
+    if (!model.diagnostics.length) window.studio?.filter();
     graphAddButton.disabled = model.diagnostics.length > 0 || fileBusy || documentAction || graphDraftFields.size > 0 || graphPending > 0;
   } catch (error) {
     if (!isCurrent()) return;
     graphModelNodes.clear();
     backgroundMedia = null;
     updateBackgroundControls(true);
-    graphNodes.replaceChildren(); renderGraphProperties(null);
+    graphNodes.replaceChildren(); window.studio?.layers([]); renderGraphProperties(null);
     graphSummary.textContent = `图形模型不可用 · ${errorMessage(error)}`;
     graphAddButton.disabled = true;
   }
@@ -1207,6 +1214,7 @@ function draw() {
     ctx.restore();
   }
 
+  window.studio?.outline();
   if (keyboardCursor) {
     ctx.save();
     ctx.strokeStyle = '#ffffff';
@@ -1325,6 +1333,7 @@ async function renderPreview(text, ticket, path) {
     showDiagnostics(result.diagnostics, text);
     livePreviewHadError = false;
     draw();
+    window.studio?.measure();
     if (result.hasVideo) startVideoFrames(text, ticket, path);
   } catch (error) {
     if (ticket !== revision) return;
@@ -1450,6 +1459,7 @@ function showDocument(result, parked = null) {
   }
   openedPath = result.path;
   documentGeneration += 1;
+  window.studio?.reset();
   graphRevision += 1;
   graphModelNodes.clear();
   graphDraftFields.clear();
@@ -1467,6 +1477,7 @@ function showDocument(result, parked = null) {
   source.value = result.text;
   savedText = source.value;
   if (parked) source.value = parked.text;
+  window.studio?.begin();
   savedOnDisk = result.saved;
   rememberOpenScene(openedPath);
   source.setSelectionRange(...(parked?.caret ?? [0, 0]));
@@ -1625,7 +1636,7 @@ async function openFile(personal = false) {
 }
 
 function dragBusy() {
-  return dragState !== null || pendingDrag !== null || releasedDragPending;
+  return !!window.studio?.moving() || dragState !== null || pendingDrag !== null || releasedDragPending;
 }
 
 async function saveFile() {
@@ -2823,6 +2834,7 @@ async function dragBegin(event) {
         if (pending.gen === documentGeneration && source.value === pending.textAtStart && text !== source.value) {
           source.value = text;
           updateDocumentState();
+          if (editorView === 'graph') void refreshGraphModel();
           schedulePreview(true);
           setNotice(`${start.nodePath} ${pending.mode === 'resize' ? '已调整尺寸' : '已移动'}，尚未保存`);
         }

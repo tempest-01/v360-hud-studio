@@ -2192,6 +2192,20 @@ fn editor_graph_background(state:State<'_,AppState>,path:String,text:String,node
     }
 }
 
+mod selection;
+
+#[tauri::command]
+fn editor_graph_selection(state: State<'_, AppState>, path: String, text: String,
+    paths: Vec<String>, operation: String, name: String, dx: i32, dy: i32) -> Result<String, String> {
+    {
+        let guard = state.0.lock().map_err(|e| e.to_string())?;
+        if guard.active().ok_or("请先打开配置")?.document().path != path {
+            return Err("图形编辑文档已切换".into());
+        }
+    }
+    selection::edit(&text, &paths, &operation, &name, dx, dy)
+}
+
 #[tauri::command]
 fn editor_graph_update(state:State<'_,AppState>,path:String,text:String,node_path:String,key:String,value:Option<serde_json::Value>)->Result<String,String>{let guard=state.0.lock().map_err(|e|e.to_string())?;let doc=guard.active().ok_or("请先打开配置")?;if doc.document().path!=path{return Err("图形编辑文档已切换".into());}update_graph_property(&text,&node_path,&key,value.as_ref())}
 
@@ -3245,7 +3259,7 @@ fn main() {
             // Read the exact embedded production payload; do not initialize a
             // window, WebView runtime, single instance, sensors, or display.
             let context = editor_context();
-            for asset in ["index.html", "app.css", "app.js"] {
+            for asset in ["index.html", "app.css", "app.js", "studio.js"] {
                 let key = tauri::utils::assets::AssetKey::from(asset);
                 if context.assets().get(&key).is_none_or(|bytes| bytes.is_empty()) {
                     std::process::exit(1);
@@ -3339,6 +3353,7 @@ fn main() {
             editor_preview,
             editor_graph_model,
             editor_graph_update,
+            editor_graph_selection,
             editor_graph_add,
             editor_graph_delete,
         editor_choose_graph_media,

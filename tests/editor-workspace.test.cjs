@@ -55,6 +55,7 @@ test('workspace layout and workflow in a real Chromium page with simulated Tauri
   const html = read('editor-ui/index.html').replace('<script src="app.js" defer>', '<script src="fixture.js" defer></script><script src="app.js" defer>');
   const files = new Map([
     ['/', [html, 'text/html']],
+    ['/studio.js', [read('editor-ui/studio.js'), 'text/javascript']],
     ['/app.js', [read('editor-ui/app.js'), 'text/javascript']],
     ['/app.css', [read('editor-ui/app.css'), 'text/css']],
     ['/fixture.js', [read('tests/fixtures/editor-workspace.mock.js'), 'text/javascript']],
@@ -124,6 +125,28 @@ test('workspace layout and workflow in a real Chromium page with simulated Tauri
     assert.equal(await evaluate('document.getElementById("diagnostics-dock").open'), false);
     assert.equal(await evaluate('window.hudFixture.calls.some(r => r.command === "editor_stream_start" || r.command === "editor_start_if_enabled")'), false);
 
+
+
+    // 0.5 controls must never implicitly save, apply or start the device.
+    const baseline = await evaluate('source.value');
+    await evaluate('document.getElementById("theme").click(); document.getElementById("dock-position").click()');
+    assert.equal(await evaluate('document.documentElement.dataset.theme'), 'light');
+    assert.ok(await evaluate('document.querySelector(".layer-pane").getBoundingClientRect().top >= document.querySelector(".preview-pane").getBoundingClientRect().bottom'));
+    await evaluate('document.getElementById("layer-query").value="GPU";document.getElementById("layer-query").dispatchEvent(new Event("input"))');
+    assert.equal(await evaluate('document.querySelectorAll("#graph-nodes li:not([hidden])").length'),2);
+    await evaluate('document.getElementById("locate-layer").click();document.getElementById("theme").click();document.getElementById("dock-position").click()');
+    await evaluate('document.querySelectorAll("#graph-nodes button")[1].dispatchEvent(new MouseEvent("click",{ctrlKey:true}))');
+    await until(()=>evaluate('!document.getElementById("selection-tools").hidden'), 'multi-selection available');
+    assert.equal(await evaluate('document.querySelectorAll("#graph-nodes [aria-pressed=true]").length'),2);
+    await evaluate('document.getElementById("make-group").click()');
+    await until(()=>evaluate('JSON.parse(source.value).nodes[0].type==="group" && !graphPending'), 'group committed to draft');
+    await evaluate('document.getElementById("undo-edit").click()');
+    assert.equal(await evaluate('source.value'),baseline);
+    await evaluate('document.getElementById("redo-edit").click()');
+    assert.equal(await evaluate('JSON.parse(source.value).nodes[0].children.length'),2);
+    await evaluate('document.getElementById("undo-edit").click()');
+    await until(()=>evaluate('frame?.revision===revision && document.querySelectorAll("#graph-nodes button").length===7'), 'restore preview');
+    assert.equal(await evaluate('hudFixture.calls.some(r=>["editor_save","editor_apply_scene","editor_stream_start"].includes(r.command))'),false);
 
     assert.equal(await evaluate('document.getElementById("sensor-controls").hidden'), true, 'Core-style response hides sensor controls');
     assert.equal(await evaluate('hudFixture.calls.some(r => r.command.startsWith("editor_sensor_") || r.command.includes("pawnio") || r.command==="editor_sampling_privilege")'), false);
