@@ -281,7 +281,7 @@
     case 'editor_sensor_start': sensor={...sensor,phase:'live',running:true,mode:'manual',message:'模拟采样正常',sampled:['gpu_temp','gpu_power','mem_total_mb']}; return sensor;
         case 'editor_sensor_layout': return {draft:['cpu_temp','gpu_temp'],applied:applied?['gpu_temp']:null,applied_state:applied?'valid':'absent',revision:applied};
         case 'editor_sensor_stop': sensor={...sensor,phase:'stopped',running:false,mode:'paused',message:'模拟采样已停止'}; return sensor;
-        case 'editor_stream_start': state='running'; log=['测试日志：已收到模拟写帧确认']; return status();
+        case 'editor_stream_start': state='running'; log=['测试日志：已收到模拟写帧确认','HUD_RATE '+args.fps+' 5.99 60 12']; return status();
         case 'editor_stream_stop': state='stop-timeout'; log.push('测试日志：模拟停止超时'); throw new Error('模拟停止超时');
         case 'editor_ffmpeg_path': return window.hudFixture.ffmpeg || null;
         case 'editor_choose_ffmpeg': return window.hudFixture.ffmpeg = 'C:/TestExternal/bin/ffmpeg.exe';

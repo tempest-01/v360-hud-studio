@@ -57,6 +57,16 @@
           <summary id="stream-settings-toggle">连接与设置</summary>
           <div class="settings-body">
             <h2>推屏设置</h2>
+            <section id="output-controls">
+              <div class="output-title"><strong>推屏帧率</strong><output id="measured-rate">尚未写帧</output></div>
+              <div id="rate-picker" role="group" aria-label="本次启动帧率">
+                <button data-fps="4" aria-pressed="true">4 fps · 标准</button>
+                <button data-fps="6" aria-pressed="false">6 fps</button>
+                <button data-fps="8" aria-pressed="false">8 fps · 流畅</button>
+              </div>
+              <small id="rate-stats">停止后可切换，帧率不改变传感器采样频率。</small>
+              <small id="coverage-count"></small>
+            </section>
             <div class="settings-section">
               <button id="park-editor" type="button" disabled>关闭编辑器界面，继续后台运行</button>
               <span class="secondary">保留当前草稿、推屏和采样状态；从托盘可重新打开。点窗口右上角 × 效果相同（未完成的输入会先保留界面）。退出程序仍请用托盘的「退出」。</span>
@@ -181,6 +191,7 @@
           <button id="view-graph" type="button" aria-pressed="true">图形属性</button>
           <button id="view-jsonc" type="button" aria-pressed="false">文本编辑</button>
         </div>
+        <output id="live-rate" hidden></output>
         <div class="dial-actions">
           <button id="templates">模板库</button>
           <button id="simulate" aria-pressed="false" title="仅替换编辑预览读数，不影响推屏">▷ 模拟</button>

@@ -725,3 +725,14 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#08
 
 .binding-signal:not([hidden]) {display:block;font-size:11px;line-height:1.5;color:var(--text);padding:5px 8px;border-radius:6px;background:var(--selected)}
 .binding-signal[data-live=true] {color:var(--accent)}
+
+/* Output monitor */
+#output-controls {display:grid;gap:8px;padding:12px;background:var(--field);border:1px solid var(--line);border-radius:10px}
+.output-title {display:flex;align-items:center;justify-content:space-between}
+#rate-picker {display:grid;grid-template-columns:1fr .78fr 1fr;gap:4px}
+#rate-picker button {font-size:12px;padding:4px;min-height:30px}
+#rate-picker button[aria-pressed=true],#live-rate,#measured-rate {background:var(--selected);color:var(--accent);opacity:1}
+#output-controls small {color:var(--muted);line-height:1.4}
+#live-rate,#measured-rate {font:600 12px/1.5 Consolas,monospace;padding:3px 7px;border-radius:6px;white-space:nowrap}
+@media(max-width:1240px){.canvas-toolbar h2 small {display:none}}
+@media(max-width:1040px){#live-rate {display:none}}

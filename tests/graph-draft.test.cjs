@@ -102,6 +102,8 @@ async function boot() {
       hasFocus: () => false,
       visibilityState: "hidden",
       getElementById: element,
+      querySelectorAll: selector => selector === '#rate-picker button'
+        ? [4,6,8].map(rate => element('rate-'+rate)) : [],
       querySelector: selector => element(selector.slice(1)),
       createElement: () => new Element(),
     },

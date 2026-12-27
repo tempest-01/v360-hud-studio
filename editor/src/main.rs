@@ -2936,8 +2936,8 @@ async fn editor_device_preflight(watcher: State<'_, device_watch::Watcher>) -> R
 }
 
 #[tauri::command]
-fn editor_stream_start(state: State<StreamControl>) -> Result<stream::StreamStatus, String> {
-    state.0.start()?;
+fn editor_stream_start(state: State<StreamControl>, fps:Option<u8>) -> Result<stream::StreamStatus, String> {
+    state.0.start_rate(fps.unwrap_or(4))?;
     Ok(state.0.status())
 }
 

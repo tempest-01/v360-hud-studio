@@ -355,9 +355,13 @@ test('workspace layout and workflow in a real Chromium page with simulated Tauri
     assert.deepEqual(await sensorRow('cpu_temp'), ['未启动','已绑定','未绑定']);
     assert.deepEqual(await sensorRow('gpu_temp'), ['未启动','已绑定','已绑定']);
     await evaluate('document.getElementById("sensor-coverage").open=false; hudFixture.sensor(false)');
+    await evaluate('document.querySelectorAll("#rate-picker button")[1].click()');
 
     await evaluate('document.getElementById("stream-start").click()');
     await until(() => evaluate('document.getElementById("notice").textContent.includes("结果见推屏状态与日志")'), 'launch acknowledgement does not promise that it is still waiting');
+    await until(()=>evaluate('document.getElementById("rate-stats").textContent.includes("目标 6 fps")'), 'selected rate reaches the managed stream');
+    assert.equal(await evaluate('document.getElementById("live-rate").textContent'),'5.99 fps');
+    assert.equal(await evaluate('document.querySelectorAll("#rate-picker button")[2].disabled'),true);
     await evaluate('hudFixture.streamFailed()');
     await until(() => evaluate('document.getElementById("stream-badge").textContent === "推屏失败"'), 'poll renders a failed background launch instead of remaining pending');
     assert.match(await evaluate('document.getElementById("stream-log").textContent'), /usb_find_devices returned -2/);

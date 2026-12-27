@@ -246,6 +246,29 @@ fn run_frames(duration: Duration, config_path: Option<PathBuf>) {
 ///
 /// `duration` of `None` means "until stopped"; `quiet` suppresses the
 /// per-frame log lines so a long run does not flood the console.
+fn stream_rate(requested: Option<&str>) -> u32 {
+    match requested { Some("6") => 6, Some("8") => 8, _ => 4 }
+}
+
+// Retry only a session that already completed the normal write handshake.
+// Never repeat a failed claim or reset the USB controller.
+fn can_reopen(established: bool, reason: &str, retries: u8, closed: bool) -> bool {
+    established && closed && retries < 2 && matches!(reason,"USB write failed"|"keep-alive failed")
+}
+
+#[test]
+fn bounded_transport_policy() {
+    assert_eq!(stream_rate(Some("8")),8);
+    assert_eq!(stream_rate(Some("6")),6);
+    assert_eq!(stream_rate(Some("99")),4);
+    assert!(can_reopen(true,"USB write failed",0,true));
+    assert!(can_reopen(true,"keep-alive failed",1,true));
+    assert!(!can_reopen(true,"USB write failed",2,true));
+    assert!(!can_reopen(false,"USB write failed",0,true));
+    assert!(!can_reopen(true,"USB write failed",0,false));
+    assert!(!can_reopen(true,"stopped by user",0,true));
+}
+
 fn run_stream(duration: Option<Duration>, quiet: bool, mut reload: config_reload::SceneReload) {
 
     // Ctrl+C (and Ctrl+Break on Windows) requests a clean stop. Closing the
@@ -300,6 +323,31 @@ fn run_stream(duration: Option<Duration>, quiet: bool, mut reload: config_reload
     }
     println!("OK usb_init");
 
+    let mut retries=0u8;
+    let mut last_released=false;
+    let rate=stream_rate(std::env::var("VALKYRIE_STREAM_FPS").ok().as_deref());
+    'connection: loop {
+    if retries>0 {
+        println!("HUD_RECONNECT {retries}");
+        // Give PnP time to enumerate all interfaces. Wait in cancellable slices.
+        for tick in 1..=300 {
+            if stop.load(Ordering::SeqCst) {
+                if last_released {println!("HUD_WAIT_CANCELLED_RELEASED");}
+                println!("STREAM DONE");
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+            if tick>=20 && tick%10==0 {
+                if let Ok(list)=lib.device_list() {
+                    if select_target(&list,|d|lib.descriptor(d)).is_ok() {break;}
+                }
+            }
+        }
+        if stop.load(Ordering::SeqCst) {
+            if last_released {println!("HUD_WAIT_CANCELLED_RELEASED");}
+            return;
+        }
+    }
     let devices = match lib.device_list() {
         Ok(list) => list,
         Err(e) => {
@@ -397,8 +445,12 @@ fn run_stream(duration: Option<Duration>, quiet: bool, mut reload: config_reload
     println!("telemetry: {}", telemetry_file.display());
     let mut source = telemetry::TelemetrySource::for_application(&telemetry_file);
 
-    let interval = Duration::from_secs_f64(1.0 / FPS);
+    let interval = Duration::from_secs_f64(1.0 / f64::from(rate));
     let start = Instant::now();
+    let mut next_metrics=start+Duration::from_secs(5);
+    let mut recoded=0u64;
+    let mut next_read=start;
+    let mut sample=None;
     let deadline = duration.map(|d| start + d);
     let mut next_summary = start + SUMMARY_EVERY;
     let mut frames: u64 = 0;
@@ -418,7 +470,7 @@ fn run_stream(duration: Option<Duration>, quiet: bool, mut reload: config_reload
     // editor supervises the process through that pipe, which reuses this clean
     // shutdown path instead of terminating the process outright.
     println!("streaming: {} FPS, keep-alive every {COMMIT_EVERY} frames{}",
-        FPS,
+        rate,
         if duration.is_none() {
             if std::env::var_os("VALKYRIE_STDIN_CONTROL").is_some() {
                 ", press Ctrl+C or write 'stop' to stop"
@@ -442,8 +494,12 @@ fn run_stream(duration: Option<Duration>, quiet: bool, mut reload: config_reload
         }
 
         let frame_start = Instant::now();
-        let reading = source.poll();
-        let state = hud::HudState::from_reading(&reading);
+        if frame_start>=next_read || sample.is_none() {
+            sample=Some(source.poll());
+            next_read=frame_start+Duration::from_millis(245);
+        }
+        let reading=sample.as_ref().unwrap();
+        let state = hud::HudState::from_reading(reading);
         if !telemetry::CORE_NO_BRIDGE && !reading.online && !stale_reported {
             stale_reported = true;
             println!(
@@ -457,7 +513,9 @@ fn run_stream(duration: Option<Duration>, quiet: bool, mut reload: config_reload
 
         let changed = reload.poll();
         receipt.observe_error(reload.rejected_revision(), |line| println!("{line}"));
-        cache.update(reload.renderer().expect("last valid configuration"), &state, changed);
+        if cache.update(reload.renderer().expect("last valid configuration"), &state, changed) {
+            recoded+=1;
+        }
         let full = cache.packet();
 
         if !first_frame_done {
@@ -542,6 +600,11 @@ fn run_stream(duration: Option<Duration>, quiet: bool, mut reload: config_reload
             frames_since_commit = 0;
         }
 
+        if quiet && Instant::now()>=next_metrics {
+            let elapsed=start.elapsed().as_secs_f64();
+            println!("HUD_RATE {rate} {:.2} {frames} {recoded}",(frames-1) as f64/elapsed);
+            next_metrics=Instant::now()+Duration::from_secs(5);
+        }
         // In run mode a single summary line every 30 s is enough to show the
         // program is alive without flooding the console.
         if quiet && Instant::now() >= next_summary {
@@ -576,7 +639,15 @@ fn run_stream(duration: Option<Duration>, quiet: bool, mut reload: config_reload
 
     // Release the interface and close the handle. The device is never reset:
     // a USB bus reset makes this controller's firmware hang as VID_0000&PID_0005.
-    let released = report_release(&lib, handle, 3);
+    drop(channel);
+    let (released,closed) = release_result(&lib, handle, 3);
+    if duration.is_none() && !stop.load(Ordering::SeqCst) &&
+        can_reopen(established_reported,exit_reason,retries,closed) {
+        bridge.stop_now();
+        last_released=released;
+        retries+=1;
+        continue 'connection;
+    }
     if !released {
         release_failed = true;
     }
@@ -589,17 +660,21 @@ fn run_stream(duration: Option<Duration>, quiet: bool, mut reload: config_reload
     bridge.stop_now();
     // Process exit skips destructors; drop video decoders before error exit.
     drop(reload);
-    if !clean {
-        std::process::exit(1);
+    if !clean { std::process::exit(1); }
+    break 'connection;
     }
 }
 
 /// Release the interface, then close the handle, and print one line that
 /// reflects both library results. Returns whether both succeeded.
 fn report_release(lib: &libusb0::LibUsb0, handle: libusb0::UsbDeviceHandle, number: i32) -> bool {
+    release_result(lib,handle,number).0
+}
+fn release_result(lib:&libusb0::LibUsb0,handle:libusb0::UsbDeviceHandle,number:i32)->(bool,bool){
     let release = lib.release_interface(handle, number);
     let close = lib.close(handle);
-    match (release, close) {
+    let closed=close.is_ok();
+    let success=match (release, close) {
         (Ok(()), Ok(())) => {
             println!("OK released interface {number} and closed the handle");
             true
@@ -613,7 +688,8 @@ fn report_release(lib: &libusb0::LibUsb0, handle: libusb0::UsbDeviceHandle, numb
             }
             false
         }
-    }
+    };
+    (success,closed)
 }
 
 #[cfg(feature = "sensor-review")]

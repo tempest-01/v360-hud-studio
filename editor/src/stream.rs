@@ -163,6 +163,12 @@ fn is_terminal(state: &str) -> bool {
 
 fn apply_receipt(guard: &mut Inner, session: u64, line: &str) {
     if guard.session != session || guard.stop_requested || guard.exit_observed.is_some() || is_terminal(&guard.state) { return; }
+    if matches!(line,"HUD_RECONNECT 1"|"HUD_RECONNECT 2"){
+        guard.state="starting".into();
+        guard.written=None;
+        guard.message="连接中断，正在等待设备恢复（最长 30 秒，可停止）".into();
+        return;
+    }
     let fingerprint = |s: &str| s.len() == 16 && s.bytes().all(|b| b.is_ascii_hexdigit());
     if let Some(id) = line.strip_prefix("HUD_SCENE_WRITTEN ") {
         if fingerprint(id) || ["personal","default","explicit","unknown"].contains(&id) { guard.written = Some(id.to_owned()); }
@@ -271,6 +277,11 @@ impl Supervisor {
         self.start_mode(true)
     }
 
+    pub fn start_rate(&self, rate:u8)->Result<(),String>{
+        if !matches!(rate,4|6|8){return Err("推屏帧率仅支持 4、6、8 fps".into());}
+        self.start_with(false,|command|command.env("VALKYRIE_STREAM_FPS",rate.to_string()).spawn())
+    }
+
     fn start_mode(&self, applied_only: bool) -> Result<(), String> {
         self.start_with(applied_only, |command| command.spawn())
     }
@@ -334,6 +345,7 @@ impl Supervisor {
         let mut command = Command::new(&guard.binary);
         command
             .arg(if applied_only { "run-applied" } else { "run" })
+            .env("VALKYRIE_STREAM_FPS","4")
             .env("VALKYRIE_STDIN_CONTROL", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -581,8 +593,9 @@ impl Supervisor {
 /// A release counts only when the library reported success and no failure line
 /// was printed for it.
 fn release_confirmed(lines: &[String]) -> bool {
-    lines.iter().any(|line| line.contains("OK released interface 3"))
-        && !lines.iter().any(|line| line.contains("FAIL release interface 3"))
+    let latest=lines.iter().rev().take_while(|s|!s.starts_with("HUD_RECONNECT ")).collect::<Vec<_>>();
+    latest.iter().any(|line|line.contains("OK released interface 3")||line.as_str()=="HUD_WAIT_CANCELLED_RELEASED")
+        && !latest.iter().any(|line|line.contains("FAIL release interface 3"))
 }
 
 impl Inner {
@@ -749,6 +762,18 @@ mod tests {
     }
 
     #[test]
+    fn recovery_drops_stale_receipts_and_needs_new_release(){
+        let mut guard=machine("running",false);
+        guard.written=Some("default".into());
+        apply_receipt(&mut guard,1,"HUD_RECONNECT 1");
+        assert!(guard.written.is_none());
+        assert_eq!(guard.state,"starting");
+        assert!(!release_confirmed(&["OK released interface 3".into(),"HUD_RECONNECT 1".into()]));
+        apply_line(&mut guard,"OK streaming established frame=1");
+        assert_eq!(guard.state,"running");
+    }
+
+    #[test]
     fn only_current_session_receipts_confirm_frames_and_rejections_do_not_overwrite_last_good() {
         let mut g = machine("running", false);
         apply_receipt(&mut g, 0, "HUD_SCENE_WRITTEN 0000000000000000");
@@ -832,6 +857,56 @@ mod tests {
         assert!(!supervisor.sensor.status().running);
         assert_eq!(a.pid, c.pid);
         supervisor.stop().unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn managed_recovery_wait_rechecks_receipts_and_honors_stop() {
+        for cancel in [true, false] {
+            let root = temp_dir("retry");
+            let supervisor = Supervisor::new(&root);
+            supervisor.inner.lock().unwrap().binary = std::env::current_exe().unwrap();
+            supervisor.start_with(false, |_| fake_child(concat!(
+                "Write-Output 'HUD_SCENE_WRITTEN default'; ",
+                "Write-Output 'OK streaming established frame=1'; ",
+                "Write-Output 'OK released interface 3 and closed the handle'; ",
+                "Write-Output 'HUD_RECONNECT 1'; ",
+                "if ([Console]::ReadLine() -eq 'resume') { ",
+                "Write-Output 'HUD_SCENE_WRITTEN personal'; ",
+                "Write-Output 'OK streaming established frame=1'; ",
+                "$null=[Console]::ReadLine(); ",
+                "Write-Output 'OK released interface 3 and closed the handle' ",
+                "} else { Write-Output 'HUD_WAIT_CANCELLED_RELEASED' }"
+            ))).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(6);
+            loop {
+                let status = supervisor.status();
+                if status.lines.iter().any(|line| line == "HUD_RECONNECT 1") {
+                    assert_eq!(status.state, "starting");
+                    assert!(status.written.is_none());
+                    break;
+                }
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            if !cancel {
+                {
+                    let mut guard = supervisor.inner.lock().unwrap();
+                    writeln!(guard.stream.as_mut().unwrap().stdin.as_mut().unwrap(), "resume").unwrap();
+                }
+                loop {
+                    let status = supervisor.status();
+                    if status.state == "running" {
+                        assert_eq!(status.written.as_deref(), Some("personal"));
+                        break;
+                    }
+                    assert!(Instant::now() < deadline);
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            }
+            supervisor.stop().unwrap();
+            assert_eq!(supervisor.status().state, "stopped");
+        }
     }
 
     #[cfg(windows)]

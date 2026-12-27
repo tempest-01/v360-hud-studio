@@ -34,13 +34,28 @@ internal static class SensorCollector
                 _computer.Open();
                 Console.WriteLine("LHM sensor collection is running locally.");
                 var catalogueIds = managed ? new SensorCatalog.DigestMemo() : null;
+                // With no output path the only result is an availability bitset.
+                // Never persist readings or expose device names during a privilege comparison.
+                if (outputPath == null)
+                {
+                    int mask = 0;
+                    for (int tick = 0; tick < 4; tick++)
+                    {
+                        string unused;
+                        int coverage;
+                        BuildSnapshot(null, out unused, out coverage);
+                        mask |= coverage;
+                        if (tick < 3) stop.Wait(1000);
+                    }
+                    return 0x36000000 | mask;
+                }
                 while (!stop.IsSet)
                 {
                     try
                     {
                         // Write the optional catalogue before the legacy snapshot publishes this tick.
                         string catalog;
-                        string compact = BuildSnapshot(catalogueIds, out catalog);
+                        string compact = BuildSnapshot(catalogueIds, out catalog, out _);
                         if (managed && catalog != null)
                         {
                             try { SensorProtocol.WriteAtomic(SensorCatalog.PathFor(outputPath), catalog); }
@@ -69,7 +84,7 @@ internal static class SensorCollector
         }
     }
 
-    private static string BuildSnapshot(SensorCatalog.DigestMemo catalogueIds, out string catalog)
+    private static string BuildSnapshot(SensorCatalog.DigestMemo catalogueIds, out string catalog, out int coverage)
     {
         // LHM returns a locked current snapshot of its groups; removed devices are not retained.
         IList<IHardware> snapshot = _computer.Hardware;
@@ -261,6 +276,13 @@ internal static class SensorCollector
             node => node.SubHardware, updateOnce, ReadCatalogSensors, catalogueIds);
         long stamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         catalog = expanded?.Encode(stamp);
+        coverage = 0;
+        double?[] fields = { cpuTemp, cpuLoad, cpuPower, gpuTemp, gpuLoad, gpuPower,
+            gpuFanRpm, cpuFanRpm, sysFanRpm, pumpRpm, mbTemp, gpuMemUsedMb,
+            gpuMemTotalMb, memPercent, memUsedMb, memTotalMb };
+        for (int i = 0; i < fields.Length; i++)
+            if (fields[i] is double v && !double.IsNaN(v) && !double.IsInfinity(v))
+                coverage |= 1 << i;
         return SensorProtocol.Encode(stamp, new SensorSnapshot
         {
             cpuTemp = cpuTemp,

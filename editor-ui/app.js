@@ -2248,6 +2248,7 @@ async function refreshSamplingPrivilege() {
   const [label,message] = messages[samplingPrivilege];
   byId('sampling-privilege').textContent = label;
   byId('sampling-privilege-message').textContent = message;
+  showBindingSignal();
 }
 let lastPawnioCheck = 0;
 const PAWNIO_LABELS = {
@@ -2446,6 +2447,10 @@ function showBindingSignal(element=document.querySelector('.binding-signal')){
   else if(report?.phase==='waiting')label='正在等待采样';
   else if(report?.phase==='failed')label='采样失败 · 检查连接与设置';
   else if(report?.phase==='unknown')label='采样状态未知';
+  if(!simulated && !custom && !sampled && report?.phase==='live' && samplingPrivilege==='standard' &&
+     ['cpu_temp','cpu_power','cpu_fan_rpm','sys_fan_rpm','pump_rpm','mb_temp'].includes(key)){
+    label='普通权限未采到 · 此项可能需要管理员权限';
+  }
   if(element.textContent!==label)element.textContent=label;
   element.dataset.live=String(Boolean(sampled&&!simulated));
 }
@@ -2510,6 +2515,34 @@ sensorStart?.addEventListener('click', () => void changeSensor('manual'));
 sensorStop?.addEventListener('click', () => void changeSensor('pause'));
 sensorAutomatic?.addEventListener('click', () => void changeSensor('auto'));
 
+let requestedRate=4;
+const rateChoices=Array.from(document.querySelectorAll('#rate-picker button'));
+for(const button of rateChoices){
+  button.onclick=()=>{
+    requestedRate=Number(button.dataset.fps);
+    for(const item of rateChoices)item.setAttribute('aria-pressed',String(item===button));
+  };
+}
+
+function showRate(status,active){
+  const live=byId('live-rate'), output=byId('measured-rate'), stats=byId('rate-stats');
+  const running=status.state==='running', recovering=status.state==='starting'&&status.message?.includes('等待设备');
+  const latest=(status.lines||[]).slice().reverse().find(line=>/^HUD_(RATE|RECONNECT) /.test(line));
+  const rate=latest?.match(/^HUD_RATE (4|6|8) ([0-9.]+) (\d+) (\d+)$/);
+  for(const item of rateChoices){
+    item.disabled=active||streamAction;
+    item.setAttribute('aria-pressed',String(Number(item.dataset.fps)===(running&&rate?Number(rate[1]):requestedRate)));
+  }
+  live.hidden=!recovering&&!(running&&rate);
+  live.textContent=recovering?'等待重连':running&&rate?rate[2]+' fps':'';
+  output.textContent=live.textContent||(running?'测速中':active?'连接中':'未推屏');
+  stats.textContent=running&&rate?
+    '已写 '+rate[3]+' 帧 · 复用 '+Math.max(0,Number(rate[3])-Number(rate[4]))+' 帧 · 目标 '+rate[1]+' fps':
+    recovering?'设备恢复后尝试重新连接，点击停止可取消。':'停止后可切换，帧率不改变传感器采样频率。';
+  const count=byId('coverage-count'),sensor=status.sensor;
+  count.hidden=!sensor?.available;
+  count.textContent=sensor?.phase==='live'?'内置通道 · 已采到 '+(sensor.sampled?.length??0)+' / 16 项':'内置通道 · 暂无实时读数';
+}
 function showStreamStatus(status) {
   if (!status) return;
   if (Number.isInteger(status.session) && status.session < sceneSession) return;
@@ -2537,6 +2570,7 @@ function showStreamStatus(status) {
   const active = state === 'starting' || state === 'running' || state === 'stopping'
     || (state === 'stop-timeout' && Boolean(status.pid));
   lastStreamWasActive = active;
+  showRate(status,active);
   streamStart.disabled = active || !invoke || streamAction;
   streamStop.disabled = !active || !invoke || streamAction;
   const lines = Array.isArray(status.lines) ? status.lines : [];
@@ -2561,6 +2595,8 @@ async function refreshStreamStatus() {
     streamStatus.dataset.kind = 'error';
     sceneStream = null;
     showSceneEvidence();
+    byId('live-rate').hidden=true;
+    byId('measured-rate').textContent='状态未知';
     streamBadge.textContent = '推屏状态未知';
     if (sensorLastReport?.available) showSensorStatus({...sensorLastReport, phase:'unknown', sampled:null, message:'采样状态查询失败'});
     streamBadge.dataset.kind = 'warning';
@@ -2580,7 +2616,7 @@ async function startStream() {
   streamStart.disabled = streamStop.disabled = true;
   setNotice('正在启动推屏…');
   try {
-    const started = await invoke(COMMAND.streamStart);
+    const started = await invoke(COMMAND.streamStart,{fps:requestedRate});
     streamAction = false;
     showStreamStatus(started);
     setNotice('已提交启动推屏请求，结果见推屏状态与日志');

@@ -89,6 +89,10 @@ internal static class BridgeHost
             }
 
             int interval;
+            // A bounded local A/B check. No paths or commands are accepted here.
+            if (args.Length == 1 && args[0] == "--probe-coverage")
+                return RunSensors(null, 1, false);
+
             if (args.Length == 3 && (args[0] == "--run-sensors" ||
                 (args[0] == "--run-managed-sensors" && Console.IsInputRedirected)) &&
                 IsAbsoluteJsonPath(args[1]) &&
