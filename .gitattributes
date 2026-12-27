@@ -5,3 +5,6 @@
 /licenses/LHM-UPSTREAM-NOTICES.txt -text whitespace=cr-at-eol,-blank-at-eol
 /licenses/WEBVIEW2-LOADER-LICENSE.txt -text whitespace=cr-at-eol,-blank-at-eol
 /sensor-bridge/notices/*.txt -text whitespace=cr-at-eol,-blank-at-eol
+
+# Keep the exact reviewed first-party license, including source git archives.
+/LICENSE -text
