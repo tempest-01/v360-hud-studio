@@ -1,7 +1,7 @@
-V360 HUD Studio 0.5.0 | Windows x64 便携审阅版
+V360 HUD Studio 0.5.0 | Windows x64 便携版
 适配已验证的瓦尔基里 V360 水冷屏 · 非官方工具。同芯片的其他屏幕未实测，不在当前支持范围内。
 
-仅供本机审阅，不是公开发行或驱动安装包。
+这是便携软件，不是驱动安装包。
 完整解压这一个 Windows x64 ZIP 到可写位置，双击 valkyrie-hud-editor.exe。请保留同目录的 valkyrie-hud.exe、assets、runtime 和 licenses。不需要额外安装 Rust、.NET SDK 或 FFmpeg。独立提供的第三方对应源码与通知只是许可证配套材料，不是第二个运行包。
 
 编辑器需要 Microsoft Edge WebView2 Evergreen Runtime（完整 Runtime 没随 ZIP 附带）。缺失时，在窗口出现前会提示，并可选择只打开微软官方页。手动选择适合 Windows x64 的运行时。微软官网：https://developer.microsoft.com/en-us/microsoft-edge/webview2/ 。
@@ -23,7 +23,7 @@ V360 HUD Studio 0.5.0 | Windows x64 便携审阅版
 登录自启、启动后自动推流默认关闭；不要在完成普通推屏验收前开启。
 不一致或缺失的遥测显示 N/A，不用 0 冒充。
 
-采样依靠本地传感器桥，可在「连接与设置」主动启动或停止。传感器桥及 LHM/PawnIO 组件的许可、锁定来源和证据见随附通知及对应源码。此包保留本机审阅边界，不能据此公开分发。
+采样依靠本地传感器桥，可在「连接与设置」主动启动或停止。传感器桥及 LHM/PawnIO 组件的许可、锁定来源和证据见随附通知及对应源码。第三方组件按其原有许可提供，不适用本项目自有代码的 MITNC-1.1 限制。
 PawnIO 仅影响部分硬件的采样数据，缺少时相关读数可为 N/A，不影响编辑器和推屏。如果需要，请自行查阅 https://pawnio.eu/ 的签名官方版。
 
 后台与权限
@@ -34,5 +34,5 @@ PawnIO 仅影响部分硬件的采样数据，缺少时相关读数可为 N/A，
 展开「连接与设置 → 采样权限」，摘要显示采样桥权限，展开后可查看编辑器权限。单独授权不会改变编辑器权限。停止采样后，桥显示未运行。如需再次提升，请重新授权。
 在停止推屏时选择 4、6 或 8 fps，再启动推屏。提高帧率不会提高传感器采样频率。关闭窗口前请保存重要布局，托盘草稿只用于恢复编辑。
 
-???????
-???? Release ????????? V360-HUD-Studio-0.5.0-Third-Party-Sources-and-Notices.zip??? SHA256SUMS.txt ???https://github.com/tempest-01/v360-hud-studio/releases/tag/v0.5.0 ??? licenses/DISTRIBUTION-0.5.0.md ?????????????runtime/sensor-review ????????????????????????????????????
+对应源码和通知
+请在同一 Release 下载 V360-HUD-Studio-0.5.0-Third-Party-Sources-and-Notices.zip，并用 SHA256SUMS.txt 核对；下载页：https://github.com/tempest-01/v360-hud-studio/releases/tag/v0.5.0 。具体来源、许可证和排除项见 licenses/DISTRIBUTION-0.5.0.md。目录名 runtime/sensor-review 为兼容保留，并不改变单个组件各自的授权。

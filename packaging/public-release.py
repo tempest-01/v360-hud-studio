@@ -149,7 +149,7 @@ def build(args):
     env['CARGO_ENCODED_RUSTFLAGS']='\x1f'.join(flags)
     for manifest in ('Cargo.toml','editor/Cargo.toml'):
         # The real resolved Windows graph can be narrower than the inclusive source/notice set.
-        tree=subprocess.check_output(['cargo','tree','--offline','--locked','--features','portable,sensor-review','--target','x86_64-pc-windows-msvc','-e','normal,build','--prefix','none','--format','{p}','--manifest-path',manifest],cwd=stage,env=env).decode()
+        tree=subprocess.check_output([str(Path.home()/'.cargo/bin/cargo.exe'),'tree','--offline','--locked','--features','portable,sensor-review','--target','x86_64-pc-windows-msvc','-e','normal,build','--prefix','none','--format','{p}','--manifest-path',manifest],cwd=stage,env=env).decode()
         with zipfile.ZipFile(args.prior) as pri: table=json.loads(pri.read('compliance/provenance/RUST-LOCKED-WINDOWS.json'))['coverage']
         registry={(r['crate'],r['version']) for r in table}
         for line in tree.splitlines():
