@@ -2231,6 +2231,17 @@ const pawnioHint = byId('pawnio-hint');
 let pawnioBusy = false;
 let samplingPrivilege = null;
 let samplingPrivilegePending = false;
+const elevateButton = byId('elevate-bridge');
+let bridgePrompt = false;
+elevateButton?.addEventListener('click', async () => {
+  if (!invoke || bridgePrompt || !sensorLastReport?.available) return;
+  bridgePrompt = true; elevateButton.disabled = true;
+  const result = byId('bridge-result');
+  result.textContent = '等候 Windows 授权，仅针对采样桥…';
+  try { result.textContent = await invoke('editor_elevate_bridge'); }
+  catch (e) { result.textContent = errorMessage(e); }
+  finally { bridgePrompt = false; elevateButton.disabled = false; await refreshStreamStatus(); }
+});
 async function refreshSamplingPrivilege() {
   if (!invoke || !streamSettings.open || !sensorLastReport?.available ||
       samplingPrivilegePending || samplingPrivilege) return;
@@ -2246,6 +2257,7 @@ async function refreshSamplingPrivilege() {
     unknown: ['（权限无法确认）','无法确认当前权限。缺少部分读数不等于硬件故障；程序不会自动提权。'],
   };
   const [label,message] = messages[samplingPrivilege];
+  if (elevateButton) elevateButton.hidden = samplingPrivilege === "elevated";
   byId('sampling-privilege').textContent = label;
   byId('sampling-privilege-message').textContent = message;
   showBindingSignal();
@@ -2447,7 +2459,7 @@ function showBindingSignal(element=document.querySelector('.binding-signal')){
   else if(report?.phase==='waiting')label='正在等待采样';
   else if(report?.phase==='failed')label='采样失败 · 检查连接与设置';
   else if(report?.phase==='unknown')label='采样状态未知';
-  if(!simulated && !custom && !sampled && report?.phase==='live' && samplingPrivilege==='standard' &&
+  if(!simulated && !custom && !sampled && report?.phase==='live' && !report?.bridge_elevated && samplingPrivilege==='standard' &&
      ['cpu_temp','cpu_power','cpu_fan_rpm','sys_fan_rpm','pump_rpm','mb_temp'].includes(key)){
     label='普通权限未采到 · 此项可能需要管理员权限';
   }

@@ -366,7 +366,7 @@ fn convert_name(face: &Face) -> Option<String> {
 impl Font {
     /// Constructs a font from an array of bytes.
     pub fn from_bytes<Data: Deref<Target = [u8]>>(data: Data, settings: FontSettings) -> FontResult<Font> {
-        Self::parse(&data, settings, |face, indices_to_load| {
+        Self::parse(&data, settings, None, |face, indices_to_load| {
             let mut glyphs = vec![Glyph::default(); face.number_of_glyphs() as usize];
             let generate_glyph = |index| generate_glyph(face, settings, index);
             #[cfg(not(feature = "parallel"))]
@@ -389,8 +389,20 @@ impl Font {
     /// on first use and bound each face's outline cache. Static bytes are borrowed.
     #[cfg(feature = "std")]
     pub fn from_bytes_lazy(data: impl Into<Cow<'static, [u8]>>, settings: FontSettings) -> FontResult<Self> {
-        let data = Arc::new(data.into());
-        Self::parse(data.as_ref(), settings, |face, indices| {
+        Self::lazy(data.into(), settings, None)
+    }
+
+    /// Immutable embedded bytes whose ordinary fontdue cache identity was
+    /// computed for this exact asset at build time. Not for untrusted input.
+    #[cfg(feature = "std")]
+    pub fn from_embedded_bytes_lazy(data: &'static [u8], settings: FontSettings, hash: Option<usize>) -> FontResult<Self> {
+        Self::lazy(Cow::Borrowed(data), settings, hash)
+    }
+
+    #[cfg(feature = "std")]
+    fn lazy(data: Cow<'static,[u8]>, settings: FontSettings, hash: Option<usize>) -> FontResult<Self> {
+        let data = Arc::new(data);
+        Self::parse(data.as_ref(), settings, hash, |face, indices| {
             let mut loadable = vec![false; face.number_of_glyphs() as usize];
             for index in indices {
                 *loadable.get_mut(index as usize)
@@ -403,10 +415,10 @@ impl Font {
         })
     }
 
-    fn parse(data: &[u8], settings: FontSettings,
+    fn parse(data: &[u8], settings: FontSettings, precomputed: Option<usize>,
         build: impl FnOnce(&Face<'_>, HashSet<u16>) -> FontResult<GlyphStore>,
     ) -> FontResult<Self> {
-        let hash = crate::hash::hash(data);
+        let hash = precomputed.unwrap_or_else(|| crate::hash::hash(data));
 
         let face = match Face::parse(data, settings.collection_index) {
             Ok(f) => f,

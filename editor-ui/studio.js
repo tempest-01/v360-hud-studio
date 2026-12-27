@@ -3,11 +3,22 @@
   const rail = document.createElement('nav');
   rail.id = 'insert-rail';
   rail.setAttribute('aria-label','添加元素');
-  const symbols = {gauge:'◴',text:'T',rect:'▭',progress:'▰',line:'╱',arrow:'➜',icon:'✧',image:'▧',video:'▷',polygon:'⬡'};
+  const railPaths = {
+    gauge:'M3 16a9 9 0 1 1 18 0M12 14l5-6M6 17h12',
+    text:'M4 5h16M12 5v15M8 20h8',rect:'M3 5h18v14H3z',
+    progress:'M3 7h18v10H3zM6 10h6v4H6z',line:'M5 19L19 5',
+    arrow:'M3 12h17m-7-7 7 7-7 7',icon:'M12 3l2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6z',
+    image:'M3 4h18v16H3zM4 17l5-6 4 4 3-3 5 5M15 8h.01',
+    video:'M3 5h18v14H3zM10 9l5 3-5 3z',polygon:'M7 4h10l5 8-5 8H7l-5-8z'
+  };
   for (const option of graphAddType.options) {
     const button = document.createElement('button');
     const icon = document.createElement('b');
-    icon.textContent = symbols[option.value] || '+';
+    const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 24 24');
+    const path = document.createElementNS(svg.namespaceURI,'path');
+    path.setAttribute('d',railPaths[option.value]||'M4 12h16M12 4v16');
+    svg.append(path); icon.append(svg);
     icon.setAttribute('aria-hidden','true');
     button.append(icon,option.textContent);
     button.title = option.value==='gauge'?'打开仪表库':'添加' + option.textContent;

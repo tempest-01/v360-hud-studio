@@ -106,9 +106,9 @@ impl ConfigRenderer {
     pub fn editor_text_bounds(node: &Node, origin: [f32; 2], state: &HudState) -> Option<[f64; 4]> {
         if !matches!(&node.kind, NodeKind::Text { .. }) { return None; }
         // Use the same built-in font and glyph positioning as the editor renderer.
-        static FONTS: std::sync::OnceLock<Fonts> = std::sync::OnceLock::new();
+        let fonts=Fonts::load();
         Layer { origin, kind: node.kind.clone(), asset: LayerAsset::None }
-            .text_layout(None, state, FONTS.get_or_init(Fonts::load))
+            .text_layout(None, state, &fonts)
     }
 
     /// Manipulation box for text: the configured box when present, otherwise

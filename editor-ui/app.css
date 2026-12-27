@@ -736,3 +736,15 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#08
 #live-rate,#measured-rate {font:600 12px/1.5 Consolas,monospace;padding:3px 7px;border-radius:6px;white-space:nowrap}
 @media(max-width:1240px){.canvas-toolbar h2 small {display:none}}
 @media(max-width:1040px){#live-rate {display:none}}
+
+/* RC1: C+ grouped controls; keep the primary apply action distinct from diagnosis. */
+#stream-settings .settings-body {scrollbar-gutter:stable; overscroll-behavior:contain}
+#sampling-permissions[open] {border-inline-start:3px solid var(--accent);padding-inline-start:10px}
+#elevate-bridge {margin:6px 0;color:var(--accent);background:var(--selected)}
+#bridge-result:not(:empty) {display:block;font-size:12px;line-height:1.5;padding:7px 0}
+#rate-picker button:focus-visible,#insert-rail button:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){#workspace *, .settings-body * {scroll-behavior:auto;transition:none}}
+
+#insert-rail button b svg {display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+#insert-rail button:hover b {color:var(--accent)}
+@media(max-height:670px){#insert-rail button b svg{width:16px;height:16px}}

@@ -10,12 +10,13 @@ internal static class SensorCollector
     private static Computer _computer;
 
 
-    internal static int Run(string outputPath, int intervalSeconds, bool managed)
+    internal static int Run(string outputPath, int intervalSeconds, bool managed, System.IO.StreamWriter pipe = null)
     {
         using (var stop = new ManualResetEventSlim(false))
         {
             ConsoleCancelEventHandler cancel = (sender, e) => { e.Cancel = true; stop.Set(); };
-            Console.CancelKeyPress += cancel;
+            bool interactive = !managed && pipe == null && outputPath != null;
+            if (interactive) Console.CancelKeyPress += cancel;
             if (managed) BridgeHost.WatchInput(stop);
             try
             {
@@ -33,10 +34,10 @@ internal static class SensorCollector
                 _computer.IsBatteryEnabled = false;
                 _computer.Open();
                 Console.WriteLine("LHM sensor collection is running locally.");
-                var catalogueIds = managed ? new SensorCatalog.DigestMemo() : null;
+                var catalogueIds = managed || pipe != null ? new SensorCatalog.DigestMemo() : null;
                 // With no output path the only result is an availability bitset.
                 // Never persist readings or expose device names during a privilege comparison.
-                if (outputPath == null)
+                if (outputPath == null && pipe == null)
                 {
                     int mask = 0;
                     for (int tick = 0; tick < 4; tick++)
@@ -56,6 +57,15 @@ internal static class SensorCollector
                         // Write the optional catalogue before the legacy snapshot publishes this tick.
                         string catalog;
                         string compact = BuildSnapshot(catalogueIds, out catalog, out _);
+                        if (pipe != null)
+                        {
+                            // One-way telemetry only. The regular editor owns all file writes.
+                            pipe.WriteLine(catalog ?? "null");
+                            pipe.WriteLine(compact);
+                            pipe.Flush();
+                            stop.Wait(intervalSeconds * 1000);
+                            continue;
+                        }
                         if (managed && catalog != null)
                         {
                             try { SensorProtocol.WriteAtomic(SensorCatalog.PathFor(outputPath), catalog); }
@@ -66,6 +76,7 @@ internal static class SensorCollector
                     }
                     catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException)
                     {
+                        if (pipe != null) return 0; // controller closed: no orphan
                         Console.Error.WriteLine("Snapshot write failed: " + ex.Message);
                     }
                     stop.Wait(intervalSeconds * 1000);
@@ -74,7 +85,7 @@ internal static class SensorCollector
             }
             finally
             {
-                Console.CancelKeyPress -= cancel;
+                if (interactive) Console.CancelKeyPress -= cancel;
                 try { if (_computer != null) _computer.Close(); }
                 finally
                 {

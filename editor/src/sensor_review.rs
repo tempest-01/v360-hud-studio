@@ -10,6 +10,7 @@ use std::os::windows::process::CommandExt;
 #[derive(Clone, Serialize)]
 pub struct Status {
     pub available: bool,
+    pub bridge_elevated: bool,
     pub phase: &'static str,
     pub message: String,
     pub running: bool,
@@ -38,10 +39,29 @@ impl Mode {
     }
 }
 
+#[cfg(feature="sensor-review")]
+enum Sampler {
+    Normal(Child),
+    #[cfg(windows)] Elevated(crate::elevated_bridge::Elevated),
+}
+#[cfg(feature="sensor-review")]
+impl Sampler {
+    fn try_wait(&mut self)->std::io::Result<Option<std::process::ExitStatus>> {match self {
+       Self::Normal(c)=>c.try_wait(), #[cfg(windows)] Self::Elevated(c)=>c.try_wait()
+    }}
+    fn stop(&mut self)->std::io::Result<()> {match self {
+       Self::Normal(c)=>stop_owned(c), #[cfg(windows)] Self::Elevated(c)=>c.stop()
+    }}
+    #[cfg(test)] fn id(&self)->u32{match self{
+       Self::Normal(c)=>c.id(), #[cfg(windows)] Self::Elevated(c)=>c.id()
+    }}
+}
 #[cfg(feature = "sensor-review")]
 #[derive(Default)]
 struct Session {
-    child: Option<Child>,
+    child: Option<Sampler>,
+    generation: u64,
+    requesting: bool,
     started: Option<Instant>,
     failure: Option<String>,
     shutting_down: bool,
@@ -68,14 +88,16 @@ impl Control {
 
     pub fn status(&self) -> Status {
         #[cfg(not(feature = "sensor-review"))]
-        return Status { available: false, phase: "unavailable", message: String::new(), running: false, sampled: None, mode: "unavailable" };
+        return Status { available: false, bridge_elevated: false, phase: "unavailable", message: String::new(), running: false, sampled: None, mode: "unavailable" };
         #[cfg(feature = "sensor-review")]
         {
             let mut session = self.inner.lock().unwrap_or_else(|e| e.into_inner());
             self.observe(&mut session);
             let running = session.child.is_some();
+            #[cfg(windows)] let bridge_elevated = matches!(session.child,Some(Sampler::Elevated(_)));
+            #[cfg(not(windows))] let bridge_elevated = false;
             if let Some(error) = &session.failure {
-                return Status { available: true, phase: "failed", message: error.clone(), running, sampled: None, mode: session.mode.label() };
+                return Status { available: true, bridge_elevated, phase: "failed", message: error.clone(), running, sampled: None, mode: session.mode.label() };
             }
             let (phase, message, sampled) = if running {
                 use crate::telemetry::ReviewReading::*;
@@ -95,7 +117,9 @@ impl Control {
                     else { "当前不需要 LHM；需采样时自动启动" };
                 ("stopped", message, None)
             };
-            Status { available: true, phase, message: message.into(), running, sampled, mode: session.mode.label() }
+            #[cfg(windows)]
+            let message = if matches!(session.child,Some(Sampler::Elevated(_))) {format!("{message} · 仅采样桥已提权")}else{message.into()};
+            Status { available: true, bridge_elevated, phase, message: message.into(), running, sampled, mode: session.mode.label() }
         }
     }
 
@@ -134,7 +158,8 @@ impl Control {
                 .current_dir(helper.parent().expect("packaged helper directory"))
                 .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
             #[cfg(windows)]
-            cmd.creation_flags(0x0800_0000);
+            // All three standard handles are redirected; do not allocate a private conhost.
+            cmd.creation_flags(0x0000_0008);
             cmd.spawn()
     }
 
@@ -147,6 +172,7 @@ impl Control {
         if s.child.is_some() && s.mode == Mode::Manual {
             return Err("采样已启动；请先停止".into());
         }
+        s.generation = s.generation.wrapping_add(1);
         s.mode = Mode::Manual;
         s.attempted = true;
         if s.child.is_some() { return Ok(()); }
@@ -168,7 +194,7 @@ impl Control {
             }
         };
         match configure() {
-            Ok(child) => { s.child = Some(child); s.started = Some(Instant::now()); s.failure = None; Ok(()) }
+            Ok(child) => { s.child = Some(Sampler::Normal(child)); s.started = Some(Instant::now()); s.failure = None; Ok(()) }
             Err(error) => {
                 let error = format!("无法启动采样：{error}");
                 s.failure = Some(error.clone());
@@ -177,6 +203,39 @@ impl Control {
         }
     }
 
+    #[cfg(all(windows,feature="sensor-review"))]
+    pub fn elevate(&self) -> Result<String,String> {
+        self.elevate_using(crate::elevated_bridge::Pending::request)
+    }
+    #[cfg(all(windows,feature="sensor-review"))]
+    fn elevate_using(&self, request:impl FnOnce(&Path)->std::io::Result<crate::elevated_bridge::Pending>) -> Result<String,String> {
+        let generation = {
+            let mut s=self.inner.lock().map_err(|_|"采样状态不可用")?;
+            self.observe(&mut s);
+            if s.shutting_down || s.requesting {return Err("采样权限操作正在进行".into())}
+            if matches!(s.child,Some(Sampler::Elevated(_))) {return Ok("本次采样桥已获得管理员权限".into())}
+            s.requesting=true; s.generation
+        };
+        // Do not hold the stream/sensor status lock while UAC is on screen.
+        let pending=request(&self.helper);
+        let mut s=self.inner.lock().map_err(|_|"采样状态不可用")?;
+        s.requesting=false;
+        if s.generation!=generation || s.shutting_down {return Err("采样状态已变化，已放弃本次提权".into())}
+        let pending=match pending {
+            Ok(p)=>p,
+            Err(e) if e.raw_os_error()==Some(1223)=>return Ok("已取消授权，原采样模式和推屏不变；不可读项显示 N/A。".into()),
+            Err(e)=>return Err(format!("采样桥未获授权或连接失败，原采样模式不变：{e}")),
+        };
+        self.stop_locked(&mut s)?;
+        let dir=self.path.parent().ok_or("缺少采样目录")?;
+        fs::create_dir_all(dir).map_err(|e|e.to_string())?;
+        fs::write(crate::telemetry::review_gate(&self.path),b"enabled\n").map_err(|e|e.to_string())?;
+        match pending.receive(self.path.clone()){
+            Ok(c)=>{s.child=Some(Sampler::Elevated(c));s.started=Some(Instant::now());s.mode=Mode::Manual;s.failure=None;s.attempted=true;
+                Ok("已单独提升本次采样桥权限，正在等候实际读数。".into())}
+            Err(e)=>{let _=self.invalidate();s.mode=Mode::Auto;s.attempted=false;Err(format!("无法接收增强采样，恢复普通按需模式：{e}"))}
+        }
+    }
     pub fn diagnostic(&self, _open: bool) {
         #[cfg(feature = "sensor-review")]
         if let Ok(mut s) = self.inner.lock() { s.diagnostic = _open; }
@@ -186,6 +245,7 @@ impl Control {
         #[cfg(feature = "sensor-review")]
         if let Ok(mut s) = self.inner.lock() {
             if s.shutting_down { return; }
+            s.generation = s.generation.wrapping_add(1);
             s.mode = Mode::Auto;
             s.attempted = false;
             if s.child.is_none() { s.failure = None; }
@@ -225,6 +285,7 @@ impl Control {
         #[cfg(feature = "sensor-review")]
         {
             let mut s = self.inner.lock().map_err(|_| "采样状态不可用")?;
+            s.generation = s.generation.wrapping_add(1);
             s.shutting_down |= _quitting;
             s.mode = Mode::Paused; // An explicit stop is never undone by the next scene or catalogue event.
             self.stop_locked(&mut s)
@@ -235,7 +296,7 @@ impl Control {
     fn stop_locked(&self, s: &mut Session) -> Result<(), String> {
             let pre = self.invalidate();
             if let Some(child) = s.child.as_mut() {
-                if let Err(error) = stop_owned(child) {
+                if let Err(error) = child.stop() {
                     let error = format!("无法确认采样进程已停止：{error}");
                     s.failure = Some(error.clone());
                     return Err(error);
@@ -363,6 +424,20 @@ mod tests {
         }
         let mut line = String::new();
         let _ = std::io::stdin().read_line(&mut line).unwrap(); // EOF from parent stop.
+    }
+
+    #[test]
+    fn denied_or_cancelled_prompt_keeps_the_same_live_normal_child() {
+        let control = make_control();
+        control.start_using(|_,p|test_child(p,"full")).unwrap();
+        wait_for(&control,"live");
+        let id=control.inner.lock().unwrap().child.as_ref().unwrap().id();
+        assert!(control.elevate_using(|_|Err(std::io::Error::from_raw_os_error(1223))).unwrap().contains("取消"));
+        assert!(control.elevate_using(|_|Err(std::io::Error::from_raw_os_error(5))).is_err());
+        let status=control.status();
+        assert_eq!(status.phase,"live"); assert!(!status.bridge_elevated);
+        assert_eq!(id,control.inner.lock().unwrap().child.as_ref().unwrap().id());
+        control.stop().unwrap();
     }
 
     #[test]

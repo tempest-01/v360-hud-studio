@@ -19,7 +19,9 @@ use std::{
 use std::os::windows::process::CommandExt;
 
 #[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+// The managed CLI already has explicit redirected pipes. A detached console
+// subsystem process needs no new hidden console host. Interactive CLI is unchanged.
+const DETACHED_PROCESS: u32 = 0x0000_0008;
 const TAIL: usize = 240;
 const STOP_TIMEOUT: Duration = Duration::from_secs(12);
 
@@ -360,7 +362,7 @@ impl Supervisor {
             command.env("VALKYRIE_MANAGE_BRIDGE", "1");
         }
         #[cfg(windows)]
-        command.creation_flags(CREATE_NO_WINDOW);
+        command.creation_flags(DETACHED_PROCESS);
         let mut child = match spawn(&mut command) {
             Ok(child) => child,
             Err(error) => {
@@ -809,7 +811,8 @@ mod tests {
         Command::new("powershell.exe")
             .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script])
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
-            .creation_flags(CREATE_NO_WINDOW)
+            // Windows PowerShell 5.1 is a console-host fixture, not our Rust CLI.
+            .creation_flags(0x0800_0000)
             .spawn()
     }
 

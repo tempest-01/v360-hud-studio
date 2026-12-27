@@ -151,6 +151,13 @@ impl Inner {
 }
 
 impl Lifecycle {
+    pub fn for_launch(background: bool) -> Self {
+        Self(Mutex::new(Inner {
+            phase: if background { Phase::Parked } else { Phase::Open },
+            ..Inner::default()
+        }))
+    }
+
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -257,6 +264,16 @@ fn dispatch<R: Runtime>(app: &AppHandle<R>, action: Action) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn background_login_creates_no_webview_until_activation() {
+        let host = Lifecycle::for_launch(true);
+        let mut s = host.lock();
+        assert_eq!(s.next(), Action::None);
+        assert_eq!(s.request(false), Action::Open);
+        assert_eq!(s.request(false), Action::None);
+        assert!(s.held.is_none());
+        assert_eq!(Lifecycle::for_launch(true).lock().request(true), Action::Exit);
+    }
     fn draft() -> Draft {
         Draft {
             path: "draft.jsonc".into(), text: "// 未保存\r\n{ invalid 🇨🇳".into(), view: View::Jsonc,

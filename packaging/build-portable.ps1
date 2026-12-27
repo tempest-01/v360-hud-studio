@@ -46,6 +46,11 @@ if ($BridgePackageCache) { $bridgeArgs.PackageCache = $BridgePackageCache; $brid
 $helperName = 'valkyrie-sensor-bridge-0.4.0-preview.4-win-x64-local-review'
 $helperArchive = Join-Path $bridgeWork ($helperName + '.zip')
 $helperSource = Join-Path $bridgeWork ($helperName + '-source.zip')
+# The independently elevated bridge must match the digests compiled into the editor.
+foreach ($line in [IO.File]::ReadAllLines((Join-Path $repo 'sensor-bridge/elevation-allowlist.tsv'))) {
+    $pin = $line.Split([char]9)
+    if ($pin.Count -ne 2 -or $pin[1] -notmatch '^[A-Za-z0-9_.-]+$' -or (Get-FileHash -LiteralPath (Join-Path (Join-Path $bridgeWork $helperName) $pin[1])).Hash -ne $pin[0]) { throw 'Bridge differs from elevation allowlist' }
+}
 & (Join-Path $repo 'tests/verify-sensor-bridge.ps1') -PackageZip $helperArchive -SourceZip $helperSource
 
 New-Item -ItemType Directory -Path $stage,(Join-Path $stage 'licenses/protocol'),(Join-Path $stage 'runtime') | Out-Null

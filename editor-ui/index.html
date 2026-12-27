@@ -81,11 +81,13 @@
               <button id="sensor-stop" type="button" disabled>停止采样</button>
               <span id="sensor-status" class="secondary" role="status">采样未开启</span>
               <button id="sensor-automatic" type="button" disabled>恢复按需</button>
-              <small>按需模式仅在实屏布局使用传感器，或前台展开「全部传感器」时启动 LHM。「启动采样」可手动常开；「停止采样」持续暂停，直到手动启动或恢复按需。程序不会提权或安装驱动。</small>
+              <small>按需模式仅在实屏布局使用传感器，或前台展开「全部传感器」时启动 LHM。「启动采样」可手动常开；「停止采样」持续暂停，直到手动启动或恢复按需。程序不会自动提权或安装驱动。</small>
               <details id="sampling-permissions" class="sensor-coverage">
                 <summary>采样权限 <span id="sampling-privilege">（待检测）</span></summary>
                 <p id="sampling-privilege-message" class="secondary">优先普通权限。LHM 读取部分 CPU、主板和风扇传感器时可能需要管理员权限。</p>
-                <small>如果缺读数，先用来源可信的官方监控工具对照。仅当你确认本机自用包来源可信、又需要验证时，先从托盘正常退出，再由自己右键「以管理员身份运行」，只做短时采样，不预览不可信媒体或运行外部程序，测完退出。</small>
+                <button type="button" id="elevate-bridge">仅提升采样桥权限…</button>
+                <small>仅在信任整份便携包时使用。Windows 将询问是否允许运行采样桥；编辑器仍用普通权限，取消不会中止原有采样或推屏。只在本次采样期间有效。</small>
+                <output id="bridge-result" aria-live="polite"></output>
               </details>
               <div class="pawnio-check">
                 <span id="pawnio-status" class="secondary" role="status">PawnIO：尚未检查</span>

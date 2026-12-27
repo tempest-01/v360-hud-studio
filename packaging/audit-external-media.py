@@ -48,7 +48,7 @@ NEEDED = (
     'compliance/notices/protocol/hogancv-', 'compliance/notices/protocol/itsmylife44-',
     'compliance/notices/rust/zlib-rs-', 'compliance/notices/official/webview2-',
 )
-COMPANION_TEXT = """# V360 HUD Studio 0.4.0 · Third-party Corresponding Source and Notices
+COMPANION_TEXT = """# V360 HUD Studio · Third-party Corresponding Source and Notices
 
 Keep this archive with the exact Windows x64 executable ZIP. It is not an
 installer and is not a second product. No FFmpeg binary, FFmpeg build
@@ -277,7 +277,19 @@ def build_source(root, output):
             archive.write(file, file.relative_to(root).as_posix())
     verify(output)
 
+FIRST_PARTY_SHA = 'f54bfb72eac03311d12711c711bcf84d2652410e97e3e20462700fe4864ea6cb'
+
+def first_party(source, product):
+    """Exact first-party license only. Unrelated vendor MIT notices are legitimate."""
+    for target in (source, product):
+        with zipfile.ZipFile(target) as archive:
+            entries = zip_entries(archive)
+            if 'LICENSE' not in entries or digest_bytes(archive.read(entries['LICENSE'])) != FIRST_PARTY_SHA:
+                raise ValueError(f'{target}: first-party LICENSE does not match the reviewed MITNC-1.1 bytes')
+    return FIRST_PARTY_SHA
+
 def trio(source, product, companion):
+    first_party(source, product)
     verify(source)
     prod, p_n = verify(product, require_manifest=True)
     comp, c_n = verify(companion, require_manifest=True)
@@ -316,10 +328,14 @@ def main():
     source = projects.add_parser('build-source')
     source.add_argument('--root', required=True, type=Path)
     source.add_argument('--output', required=True, type=Path)
+    pair = projects.add_parser('first-party')
+    pair.add_argument('source',type=Path); pair.add_argument('product',type=Path)
     inspect = projects.add_parser('inspect')
     inspect.add_argument('archive', type=Path)
     args = parser.parse_args()
-    if args.command == 'rebuild-companion':
+    if args.command == 'first-party':
+        print(first_party(args.source,args.product))
+    elif args.command == 'rebuild-companion':
         rebuild(args.prior,args.product,args.bridge_sources,args.output)
     elif args.command == 'build-source':
         build_source(args.root,args.output)

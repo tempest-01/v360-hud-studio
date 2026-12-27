@@ -25,6 +25,17 @@ def zip_bytes(items, manifest=False):
     return buffer
 
 class ArchiveChecks(unittest.TestCase):
+    def test_first_party_is_exact_without_rejecting_vendor_mit(self):
+        root_license = (source.parents[1] / 'LICENSE').read_bytes()
+        good = zip_bytes({'LICENSE': root_license,'licenses/vendor/MIT':b'MIT License'})
+        self.assertEqual(gate.first_party(good,good),gate.FIRST_PARTY_SHA)
+        for data in (b'MIT License',root_license+b' '):
+            stale=zip_bytes({'LICENSE':data,'licenses/vendor/mitnc':root_license})
+            with self.assertRaisesRegex(ValueError,'first-party'):
+                gate.first_party(good,stale)
+            with self.assertRaisesRegex(ValueError,'first-party'):
+                gate.first_party(stale,good)
+
     def test_no_runtime_false_positive_for_actual_zlib_rs_license(self):
         with zipfile.ZipFile(zip_bytes({
                 'compliance/notices/rust/zlib-rs-0.6.9/LICENSE': b'notice',

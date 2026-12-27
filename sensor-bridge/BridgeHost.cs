@@ -88,6 +88,30 @@ internal static class BridgeHost
                 }
             }
 
+            if (args.Length == 2 && args[0] == "--sample-to-pipe")
+            {
+                string name = args[1];
+                if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"\Av360-rc1-[0-9]+-[0-9]+\z"))
+                    return InvalidArguments;
+#if !BRIDGE_CONTRACT_ONLY
+                using (var pipe = new System.IO.Pipes.NamedPipeClientStream(".", name,
+                    System.IO.Pipes.PipeDirection.Out, System.IO.Pipes.PipeOptions.None,
+                    System.Security.Principal.TokenImpersonationLevel.Anonymous))
+                {
+                    pipe.Connect(5000);
+                    var writer = new StreamWriter(pipe, new System.Text.UTF8Encoding(false), 8192, true);
+                    try { return SensorCollector.Run(null, 1, false, writer); }
+                    finally
+                    {
+                        // Closing the controller is the session stop signal. A second flush
+                        // during Dispose can encounter the same broken pipe after a clean stop.
+                        try { writer.Dispose(); } catch (IOException) { }
+                    }
+                }
+#else
+                return InvalidArguments;
+#endif
+            }
             int interval;
             // A bounded local A/B check. No paths or commands are accepted here.
             if (args.Length == 1 && args[0] == "--probe-coverage")

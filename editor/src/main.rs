@@ -18,6 +18,8 @@ mod project_root;
 #[path = "../../src/telemetry.rs"]
 mod telemetry;
 mod sensor_review;
+#[cfg(all(windows, feature = "sensor-review"))]
+mod elevated_bridge;
 mod pawnio;
 #[cfg(windows)]
 mod windows_user;
@@ -2952,7 +2954,7 @@ fn login_startup_enabled() -> Result<bool, String> {
             Err(e) => return Err(format!("无法读取当前用户登录启动项：{e}")),
         };
         match key.get_value::<String, _>("ValkyrieHUDClient") {
-            Ok(value) => Ok(value == startup_command()),
+            Ok(value) => Ok(owned_startup(&value)),
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
             Err(e) => Err(format!("无法读取 V360 HUD 启动项：{e}")),
         }
@@ -2960,9 +2962,13 @@ fn login_startup_enabled() -> Result<bool, String> {
     #[cfg(not(windows))] { Ok(false) }
 }
 
+fn owned_startup(value: &str) -> bool {
+    value == startup_command() || value == startup_command().trim_end_matches(" --background")
+}
+
 fn startup_command() -> String {
     let exe = std::env::current_exe().unwrap_or_default();
-    format!("\"{}\"", exe.display())
+    format!("\"{}\" --background", exe.display())
 }
 
 fn set_login_startup(enabled: bool) -> Result<(), String> {
@@ -2975,7 +2981,7 @@ fn set_login_startup(enabled: bool) -> Result<(), String> {
         let current = key.get_value::<String, _>("ValkyrieHUDClient");
         if enabled {
             let desired = startup_command();
-            if current.as_ref().is_ok_and(|value| value != &desired) {
+            if current.as_ref().is_ok_and(|value| !owned_startup(value)) {
                 return Err("同名启动项内容不属于 V360 HUD，拒绝覆盖".into());
             }
             if current.is_err() && key.enum_values().any(|entry| entry.is_ok_and(|(name, _)| name == "ValkyrieHUDClient")) {
@@ -2985,7 +2991,7 @@ fn set_login_startup(enabled: bool) -> Result<(), String> {
                 .map_err(|e| format!("无法写入 V360 HUD 登录启动项：{e}"))?;
         } else {
             match current {
-                Ok(value) if value == startup_command() => key.delete_value("ValkyrieHUDClient")
+                Ok(value) if owned_startup(&value) => key.delete_value("ValkyrieHUDClient")
                     .map_err(|e| format!("无法移除 V360 HUD 登录启动项：{e}"))?,
                 Ok(_) => return Err("发现内容不匹配的同名启动项，拒绝移除".into()),
                 Err(e) if e.kind() == ErrorKind::NotFound => (),
@@ -3117,7 +3123,7 @@ async fn editor_park_interface(
     if result.is_err() { lifecycle.park_failed(window.app_handle()); }
     // Video cleanup joins only the editor's preview decoder; never block the
     // UI thread or touch the separately owned screen/sampling processes.
-    tauri::async_runtime::spawn_blocking(move || drop(cached));
+    tauri::async_runtime::spawn_blocking(move || { drop(cached); fonts::Fonts::release_idle_cache(); });
     result
 }
 
@@ -3173,6 +3179,15 @@ async fn editor_sensor_catalog(app: AppHandle) -> Result<serde_json::Value, Stri
     }).await.map_err(|e| format!("无法读取传感器列表：{e}"));
     #[cfg(not(feature = "sensor-review"))]
     { let _ = app; Err("此档不提供传感器列表".into()) }
+}
+
+#[tauri::command]
+async fn editor_elevate_bridge(app: AppHandle) -> Result<String,String> {
+    #[cfg(all(windows,feature="sensor-review"))]
+    return tauri::async_runtime::spawn_blocking(move || app.state::<StreamControl>().0.sensor.elevate())
+        .await.map_err(|e| e.to_string())?;
+    #[cfg(not(all(windows,feature="sensor-review")))]
+    { let _ = app; Err("此版本不支持单独提升采样权限".into()) }
 }
 
 #[tauri::command]
@@ -3392,7 +3407,7 @@ fn main() {
         if probe_only {
             std::process::exit(match status { Runtime::Ready => 0, Runtime::Missing => 2, Runtime::Unknown => 3 });
         }
-        if status == Runtime::Missing {
+        if status == Runtime::Missing && !std::env::args_os().skip(1).eq([std::ffi::OsStr::new("--background")]) {
             desktop_support::offer_webview_help(true);
             return;
         }
@@ -3420,6 +3435,13 @@ fn main() {
             return;
         }
     };
+    // A login launch starts a native tray host, not a hidden WebView. A manual
+    // launch opens the editor, including when re-activating an existing host.
+    let background = std::env::args_os().skip(1).eq([std::ffi::OsStr::new("--background")]);
+    let mut context = editor_context();
+    if background {
+        for window in &mut context.config_mut().app.windows { window.create = false; }
+    }
     let application = tauri::Builder::default()
         .manage(AppState(Mutex::new(Documents::default())))
         .manage(DragController(Mutex::new(DragState::default())))
@@ -3428,7 +3450,7 @@ fn main() {
         )))
         .manage(TrayQuitState::default())
         .manage(StartupStream::default())
-        .manage(editor_lifecycle::Lifecycle::default())
+        .manage(editor_lifecycle::Lifecycle::for_launch(background))
         .setup(|app| {
             app.manage(device_watch::Watcher::register());
             #[cfg(windows)]
@@ -3505,6 +3527,7 @@ fn main() {
             editor_sensor_add,
             editor_pawnio_status,
             editor_sampling_privilege,
+            editor_elevate_bridge,
             editor_open_pawnio_site,
             editor_open_libusb_site,
             editor_quit_after_confirmation,
@@ -3520,7 +3543,7 @@ fn main() {
             editor_drag_end
         ])
         .on_window_event(tray::handle_window_event)
-        .build(editor_context());
+        .build(context);
     let application = match application {
         Ok(application) => application,
         Err(error) => {

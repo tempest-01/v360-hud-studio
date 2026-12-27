@@ -50,6 +50,7 @@ fn settings() -> FontSettings {
     }
 }
 
+include!(concat!(env!("OUT_DIR"), "/font-ids.rs"));
 const TITLE_BYTES: &[u8] = include_bytes!("../assets/fonts/open/SmileySans-Oblique.ttf");
 const LABEL_BYTES: &[u8] = include_bytes!("../assets/fonts/open/SourceHanSansSC-Bold.otf");
 const METRIC_BYTES: &[u8] = include_bytes!("../assets/fonts/open/JetBrainsMono-Bold.ttf");
@@ -78,6 +79,7 @@ fn check_font(font: &Font, name: &str, required: &str, missing: &mut Vec<String>
 fn pick_font(
     name: &str,
     bytes: &'static [u8],
+    id: Option<usize>,
     required: &str,
     system: &Path,
     fallbacks: &[&str],
@@ -96,7 +98,7 @@ fn pick_font(
         }
     };
 
-    if let Some(font) = consider(name, Font::from_bytes_lazy(bytes, settings())) {
+    if let Some(font) = consider(name, Font::from_embedded_bytes_lazy(bytes, settings(), id)) {
         return font;
     }
     for fallback in fallbacks {
@@ -125,6 +127,16 @@ fn pick_font(
 #[cfg(test)]
 mod lazy_test {
     use super::*;
+
+    #[test]
+    fn embedded_precomputed_identity_matches_runtime_hash_with_unchanged_pixels() {
+        for (index,bytes) in [TITLE_BYTES,LABEL_BYTES,METRIC_BYTES].into_iter().enumerate(){
+            let known = Font::from_embedded_bytes_lazy(bytes,settings(),FONT_IDS[index]).unwrap();
+            let normal = Font::from_bytes_lazy(bytes,settings()).unwrap();
+            assert_eq!(known.file_hash(),normal.file_hash());
+            for ch in "测试42°C".chars() {assert_eq!(known.rasterize(ch,15.0),normal.rasterize(ch,15.0))}
+        }
+    }
 
     #[test]
     fn fontdue_lazy_has_exact_eager_coverage_metrics_and_pixels() {
@@ -166,11 +178,15 @@ mod lazy_test {
     }
 }
 
+static FONT_CACHE: Mutex<Option<Fonts>> = Mutex::new(None);
 impl Fonts {
+    pub fn release_idle_cache() {
+        // Existing renderers retain their own Arc; this drops only unused cache ownership.
+        FONT_CACHE.lock().unwrap_or_else(|e| e.into_inner()).take();
+    }
     /// Load the embedded fonts, falling back to installed Windows fonts.
     pub fn load() -> Self {
-        static FONTS: LazyLock<Fonts> = LazyLock::new(Fonts::load_uncached);
-        (*FONTS).clone()
+        FONT_CACHE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Fonts::load_uncached).clone()
     }
 
     pub(crate) fn by_name(&self, name: &str) -> Option<&FontFace> {
@@ -198,6 +214,7 @@ impl Fonts {
         let title = pick_font(
             "SmileySans-Oblique.ttf",
             TITLE_BYTES,
+            FONT_IDS[0],
             TITLE_TEXT,
             &system,
             &cjk_fallbacks,
@@ -206,6 +223,7 @@ impl Fonts {
         let label = pick_font(
             "SourceHanSansSC-Bold.otf",
             LABEL_BYTES,
+            FONT_IDS[1],
             LABEL_TEXT,
             &system,
             &cjk_fallbacks,
@@ -214,6 +232,7 @@ impl Fonts {
         let mono = pick_font(
             "JetBrainsMono-Bold.ttf",
             METRIC_BYTES,
+            FONT_IDS[2],
             METRIC_TEXT,
             &system,
             &["consolab.ttf", "courbd.ttf"],
@@ -461,6 +480,7 @@ mod glyph_tests {
         let font = pick_font(
             "JetBrains Mono",
             METRIC_BYTES,
+            FONT_IDS[2],
             "终",
             &dir,
             &["SourceHanSansSC-Bold.otf"],
