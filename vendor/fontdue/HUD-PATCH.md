@@ -10,3 +10,5 @@ Upstream offers MIT OR Apache-2.0 OR Zlib. This copy preserves those notices and
 The local diff is limited to src/font.rs (+ a lazy glyph store). Source font coverage, character mapping,
 settings, curves, metrics, glyph flattening, antialiasing, and external/embedded fallback choices are unchanged.
 The original eager API remains available for equivalence tests. This is a local preview change, not public release approval.
+
+0.5.0: added from_embedded_bytes_lazy for immutable embedded fonts. It reuses the identity computed for those exact bytes at build time; normal and external fonts continue to compute their identity normally. Original upstream licenses apply.

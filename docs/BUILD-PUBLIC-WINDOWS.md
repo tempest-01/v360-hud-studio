@@ -57,3 +57,14 @@ ZIP as `-PriorCompanion`. Use a fresh `-OutputDirectory` under target.
 The 0.4.0 input is pinned by SHA-256. Its DLL inventory must match the new
 runtime before reusing third-party materials. The bridge source and runtime
 fingerprints are replaced with the exact 0.5.0 versions.
+
+## Separate 0.5.0 public distribution pipeline
+
+The ordinary scripts above still refuse to publish review kits. The following entry point instead builds a **new** intermediate, checks the complete source/notice set, publishes nothing, and accepts no existing local review product as input. Use a clean committed checkout. A publisher must separately verify upstream rights and the brand authorization. The brand root is private and outside the repository; only the three exact already authorized icons and the derived HTML data URI can overlay the neutral source. See [distribution scope](DISTRIBUTION-0.5.0.md). Never upload scratch.
+
+```powershell
+python -B packaging/public-release.py build --scratch <fresh-private-work-directory> --output <fresh-delivery-directory> --prior <official-0.4.0-third-party-zip> --brand-root <approved-private-icon-tree> --nuget <pinned-local-nuget-cache>
+python -B packaging/public-release.py verify --commit <final-Git-commit> --directory <delivery-directory>
+```
+
+Requires Python 3.11+, the Rust/MSVC tools, offline Cargo dependencies, and the locked bridge build dependencies. Normal public source builds use neutral images. No driver or system-policy change is part of either command.
