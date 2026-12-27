@@ -907,7 +907,7 @@
       previewLoad=null;livePreviewNeeded=true;void refreshLivePreview();
     }
   }
-  sim.onclick=()=>simulate(previewLoad===null);
+  sim.onclick=()=>{simulate(previewLoad===null);showBindingSignal();};
   play.onclick=()=>{
     playing=!playing;play.textContent=playing?'暂停':'播放';
   };

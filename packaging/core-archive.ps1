@@ -2,6 +2,12 @@
 $CoreAssets = @(
     'assets/background.png',
     'assets/templates/default.jsonc',
+    'assets/templates/tide.jsonc',
+    'assets/templates/linen.jsonc',
+    'assets/templates/orbit.jsonc',
+    'assets/templates/grid.jsonc',
+    'assets/templates/aurora.jsonc',
+    'assets/templates/gauges.jsonc',
     'assets/fonts/open/JetBrainsMono-AUTHORS.txt',
     'assets/fonts/open/JetBrainsMono-Bold.ttf',
     'assets/fonts/open/JetBrainsMono-OFL.txt',

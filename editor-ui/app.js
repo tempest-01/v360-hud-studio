@@ -779,6 +779,15 @@ function renderGraphProperties(node) {
           data+'  ·  '+(hints[data]||(data.endsWith('rpm')?'0–3000 RPM':data.endsWith('temp')?'0–100 °C':
           data.endsWith('_mb')?'MB':data==='sys.online'?'在线状态':'0–100 %'));
       };
+      const signal=document.createElement('small');
+      signal.className='binding-signal';
+      signal.dataset.binding=String(value??'');
+      input.addEventListener('change',()=>{
+        signal.dataset.binding=input.value;
+        showBindingSignal(signal);
+      });
+      queueMicrotask(()=>showBindingSignal(signal));
+      row.append(signal);
       row.append(hint);input.addEventListener('change',updateHint);
       queueMicrotask(updateHint);
       const current = value == null ? '' : String(value);
@@ -2418,9 +2427,33 @@ streamSettings?.addEventListener('toggle', () => {
   else clearCatalog('waiting');
 });
 
+// Only report sampled fields, never infer hardware availability from a fallback value.
+function showBindingSignal(element=document.querySelector('.binding-signal')){
+  if(!element)return;
+  const key=element.dataset.binding.replace(/^data\./,'').replaceAll('.','_');
+  element.hidden=!key;
+  if(!key)return;
+  const report=sensorLastReport;
+  const custom=key.startsWith('lhm_');
+  const simulated=previewLoad!==null;
+  const sampled=report?.phase==='live' && report.sampled?.includes(key);
+  let label='未采样 · 请检查缺省值';
+  if(simulated)label=custom?'硬件目录不参与模拟':'模拟读数 · 仅限预览';
+  else if(custom)label='硬件目录 · 请在连接与设置中核对';
+  else if(['sys_online','online'].includes(key))label='采样在线状态';
+  else if(sampled)label='已采到 · 实时读数';
+  else if(report?.phase==='live'||report?.phase==='empty')label='未采到此项 · 请检查缺省值';
+  else if(report?.phase==='waiting')label='正在等待采样';
+  else if(report?.phase==='failed')label='采样失败 · 检查连接与设置';
+  else if(report?.phase==='unknown')label='采样状态未知';
+  if(element.textContent!==label)element.textContent=label;
+  element.dataset.live=String(Boolean(sampled&&!simulated));
+}
+
 function showSensorStatus(sensor) {
   if (sensorBusy || !sensorPanel) return;
   sensorLastReport = sensor;
+  showBindingSignal();
   sensorPanel.hidden = !sensor?.available;
   if (!sensor?.available) {
     if (catalogReport?.sensors?.length) clearCatalog('stopped');

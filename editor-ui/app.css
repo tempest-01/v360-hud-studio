@@ -722,3 +722,6 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#08
 .binding-hint {display:block;overflow-wrap:anywhere}
 @media(max-width:1050px){.canvas-toolbar h2 small,#sim-strip small {display:none}}
 @media(max-width:800px){#dial-cards {grid-template-columns:1fr 1fr} #dial-cards img{max-width:120px}}
+
+.binding-signal:not([hidden]) {display:block;font-size:11px;line-height:1.5;color:var(--text);padding:5px 8px;border-radius:6px;background:var(--selected)}
+.binding-signal[data-live=true] {color:var(--accent)}
