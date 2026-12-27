@@ -96,7 +96,7 @@ $pawn = @($lhm.GetManifestResourceNames() | Where-Object {$_ -like '*PawnIo*'})
 if ($pawn.Count -ne 12) { throw "Embedded PawnIO inventory changed: $($pawn.Count)" }
 Write-Host 'PASS Windows x64 and 12 embedded upstream PawnIO resources; no separate installer'
 $help = @(& $exe --help)
-if ($LASTEXITCODE -ne 0 -or !($help -match 'local review only')) { throw 'Unexpected bridge identification' }
+if ($LASTEXITCODE -ne 0 -or !($help -match 'V360 HUD Studio sensor bridge 0\.5\.0 \(LHM 0\.9\.6, x64; VALKYRIE-MANAGED-1\)')) { throw 'Unexpected bridge identification' }
 # The no-argument entry point must not start any hardware activity or write files.
 $outLog = Join-Path $work 'default-out.txt'
 $errLog = Join-Path $work 'default-err.txt'

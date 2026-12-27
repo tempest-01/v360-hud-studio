@@ -43,7 +43,7 @@ $cargoRelease = Join-Path $CargoTargetDirectory 'x86_64-pc-windows-msvc\release'
 $bridgeArgs = @{ OutputDirectory = $bridgeWork }
 if ($BridgePackageCache) { $bridgeArgs.PackageCache = $BridgePackageCache; $bridgeArgs.Offline = $true }
 & (Join-Path $PSScriptRoot 'build-sensor-bridge.ps1') @bridgeArgs
-$helperName = 'valkyrie-sensor-bridge-0.4.0-preview.4-win-x64-local-review'
+$helperName = 'valkyrie-sensor-bridge-0.5.0-win-x64-local-review'
 $helperArchive = Join-Path $bridgeWork ($helperName + '.zip')
 $helperSource = Join-Path $bridgeWork ($helperName + '-source.zip')
 # The independently elevated bridge must match the digests compiled into the editor.

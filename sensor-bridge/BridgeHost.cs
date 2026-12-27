@@ -15,7 +15,7 @@ internal static class BridgeHost
         {
             if (args.Length == 1 && (args[0] == "--help" || args[0] == "--version"))
             {
-                Console.WriteLine("Valkyrie HUD sensor bridge 0.4.0-preview.4 (LHM 0.9.6, x64, local review only)");
+                Console.WriteLine("V360 HUD Studio sensor bridge 0.5.0 (LHM 0.9.6, x64; VALKYRIE-MANAGED-1)");
                 Console.WriteLine("--contract-fixture <full|empty> [absolute-json-path] is a hardware-free check.");
                 Console.WriteLine("--contract-catalog-fixture is a hardware-free expanded sensor check.");
                 Console.WriteLine("This independent candidate does not install drivers or attach to Core.");

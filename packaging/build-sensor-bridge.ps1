@@ -34,7 +34,7 @@ if (Test-Path -LiteralPath $output) { throw "Output exists; choose a new directo
 if ($PackageCache) { $PackageCache = (Resolve-Path -LiteralPath $PackageCache).Path }
 New-Item -ItemType Directory -Path $output | Out-Null
 $work = New-Item -ItemType Directory -Path (Join-Path $output 'build')
-$name = 'valkyrie-sensor-bridge-0.4.0-preview.4-win-x64-local-review'
+$name = 'valkyrie-sensor-bridge-0.5.0-win-x64-local-review'
 $stage = New-Item -ItemType Directory -Path (Join-Path $output $name)
 $notice = New-Item -ItemType Directory -Path (Join-Path $stage.FullName 'notices')
 $download = New-Item -ItemType Directory -Path (Join-Path $work.FullName 'packages')

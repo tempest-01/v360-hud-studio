@@ -57,7 +57,7 @@ def trimmed_ram(c):
     row=next(x for x in rows if x['component']==RAM);need(H(c[path])==row['sha256'],'RAMSPD source input hash');files=unzip(c[path])
     project=next(v.decode('utf-8-sig') for n,v in files.items() if n.endswith('/RAMSPDToolkit/RAMSPDToolkit.csproj'))
     names=('SmbusI801','SmbusNCT6793','SmbusPIIX4')
-    group=next(g for g in project.split('<ItemGroup ') if "Condition=\"'$(Configuration)' != 'Release_NDD'\">" in g).split('</ItemGroup>')[0]
+    group=next(g for g in project.split('<ItemGroup ')[1:] if "Condition=\"'$(Configuration)' != 'Release_NDD'\">" in g).split('</ItemGroup>')[0]
     for name in names:need('EmbeddedResource Include="Resources\\'+name+'.gz"' in group,'NDD exclusion not established')
     remove=[n for n in files if '/RAMSPDToolkit/Resources/' in n and Path(n).stem in names and n.endswith(('.gz','.bin'))]
     need(len(remove)==6,'unexpected NDD exclusion set')
@@ -125,6 +125,11 @@ def audit(directory,sha):
                 for path in (v,v.replace('\\','/')):
                     for enc in ('utf-8','utf-16le'):need(path.encode(enc).lower() not in b.lower(),'local account/source path in '+n)
     need(json.loads(p[BR+'BUILD-PROOF.json'])['profile']=='public-component-with-matching-source','bridge not qualified for public package')
+    bridge_proof=json.loads(p[BR+'BUILD-PROOF.json'])
+    entries={BR+x['path']:(x['bytes'],x['sha256'].lower()) for x in bridge_proof['inventory']}
+    actual={n:(len(b),H(b)) for n,b in p.items() if n.startswith(BR) and n!=BR+'BUILD-PROOF.json'}
+    need(entries==actual,'qualified bridge proof inventory does not match the bytes')
+    need(not any(mark in p['README-portable.txt'].decode('utf-8-sig') for mark in ('仅供本机审阅','不能据此公开分发','????')),'stale or damaged public instructions')
     for x in ('https://github.com/tempest-01/v360-hud-studio/releases/tag/v0.5.0','Third-Party-Sources-and-Notices'):
         need(x.encode() in p['README-portable.txt'],'no directed source offer')
     facts=matched_companion(s,p,c)
@@ -168,7 +173,7 @@ def build(args):
     p.pop(BR+'DO-NOT-DISTRIBUTE.txt');p.pop(BR+'LOCAL-REVIEW.md')
     p['README-portable.txt']=s['packaging/README-public-zh.txt'];p['licenses/THIRD-PARTY.md']=s['docs/DISTRIBUTION-0.5.0.md'];p['licenses/DISTRIBUTION-0.5.0.md']=s['docs/DISTRIBUTION-0.5.0.md']; p['licenses/DISK-ID-DATABASES.txt']=s['licenses/DISK-ID-DATABASES.txt']
     kit=unzip(bs.read_bytes());kit['LICENSE']=s['LICENSE'];kit['LICENSING-SCOPE.md']=s['LICENSING-SCOPE.md']; c[A.BRIDGE_SOURCE]=pack(kit)
-    proof=json.loads(p[BR+'BUILD-PROOF.json']);proof['bootstrap_proof_sha256']=H(p[BR+'BUILD-PROOF.json']);proof['profile']='public-component-with-matching-source';proof.pop('publicly_distributable');proof['source_companion_sha256']=H(c[A.BRIDGE_SOURCE]);p[BR+'BUILD-PROOF.json']=A.pretty(proof)
+    proof=json.loads(p[BR+'BUILD-PROOF.json']);proof['bootstrap_proof_sha256']=H(p[BR+'BUILD-PROOF.json']);proof['profile']='public-component-with-matching-source';proof['inventory']=[row for row in proof['inventory'] if BR+row['path'] in p];proof.pop('publicly_distributable');proof['source_companion_sha256']=H(c[A.BRIDGE_SOURCE]);p[BR+'BUILD-PROOF.json']=A.pretty(proof)
     r=json.loads(c['compliance/provenance/RUST-LOCKED-WINDOWS.json']); c[r['fontdue_source']]=pack({'fontdue-0.9.5-hud-patched/'+n[len('vendor/fontdue/'):]:b for n,b in s.items() if n.startswith('vendor/fontdue/')})
     trimmed_ram(c);c[DB]=s['licenses/DISK-ID-DATABASES.txt'];c['DISTRIBUTION-0.5.0.md']=s['docs/DISTRIBUTION-0.5.0.md']
     c['CORRESPONDING-SOURCE-REBUILD.md']+=b'\nFor 0.5.0 the privileged bridge checks the distributed runtime identities. The ordinary path does not grant elevation. For independently built versions see the source, lock, scripts and upstream module pipeline; no system policy change is part of this product. Non-NDD-only SMBus binaries were omitted from the RAMSPD source archive; none are compiled into the shipped NDD DLL.\n'
