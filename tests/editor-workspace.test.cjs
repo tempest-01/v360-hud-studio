@@ -402,6 +402,9 @@ test('workspace layout and workflow in a real Chromium page with simulated Tauri
     assert.notEqual(await evaluate('document.getElementById("stream-badge").dataset.kind'), 'error', 'Core missing-bridge state is not a stream failure');
     // Save the field that still has focus; the Apply button must remain locked.
     await typeText('text', '属性框中直接保存');
+    await until(() => evaluate('hudFixture.calls.some(r=>r.command==="editor_preview" && r.args.text.includes("属性框中直接保存"))'), 'focused text is rendered by the native preview command');
+    assert.equal(await evaluate('document.getElementById("source").value.includes("属性框中直接保存")'), false, 'transient preview does not commit the text buffer or apply it');
+
     assert.equal(await evaluate('document.getElementById("dirty").textContent'), '未保存修改');
     assert.equal(await evaluate('document.getElementById("apply-scene").disabled'), true);
     await ctrl('s');

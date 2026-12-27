@@ -586,6 +586,45 @@ function currentGraphNode(node, generation) {
     graphModelNodes.has(graphNodeIdentity(node));
 }
 
+// A focused text input may have an uncommitted value. Preview that value through
+// the same native renderer without replacing the draft, moving the caret, writing
+// a file, or changing the scene sent to the device.
+let typedTextPreview = null;
+function previewFocusedText(input, field, node, generation) {
+  let timer, sequence = 0;
+  const forget = () => {
+    ++sequence;
+    clearTimeout(timer);
+    if (typedTextPreview?.input === input) { typedTextPreview = null; draw(); }
+  };
+  const queue = event => {
+    forget();
+    const edit = graphDraftFields.get(field);
+    if (!invoke || !edit || event.isComposing || composing || edit.pending) return;
+    const stamp = sequence, text = source.value, path = openedPath;
+    const valid = () => stamp === sequence && !parking && !edit.pending &&
+      input.isConnected && document.activeElement === input && !composing &&
+      path === openedPath && text === source.value && graphSelection === node.path &&
+      graphDraftFields.get(field) === edit && currentGraphNode(node, generation);
+    timer = setTimeout(() => {
+      void enqueuePreview(async () => {
+        if (!valid()) return;
+        const next = await invoke(COMMAND.graphUpdate, { path, text, nodePath:node.path, key:'text', value:edit.raw });
+        if (!valid() || typeof next !== 'string') return;
+        const result = await invoke(COMMAND.preview, { path, text:next, simulation:previewLoad });
+        if (!valid() || !result?.pngBase64) return;
+        const image = await decodeFrame(result.pngBase64);
+        if (valid()) { typedTextPreview = { input, valid, image }; draw(); }
+      }).catch(() => { /* Keep the last confirmed frame; regular validation handles errors. */ });
+    }, 160);
+  };
+  input.addEventListener('input', queue);
+  input.addEventListener('compositionstart', forget);
+  input.addEventListener('compositionend', () => queue({}));
+  input.addEventListener('blur', forget);
+  input.addEventListener('keydown', event => { if (event.key === 'Escape') forget(); });
+}
+
 function bindGraphField(node, key, input) {
   const generation = documentGeneration;
   const renderId = propertyRenderId;
@@ -610,6 +649,7 @@ function bindGraphField(node, key, input) {
     return edit;
   }
   input.addEventListener('input', stage);
+  if (key === 'text') previewFocusedText(input, field, node, generation);
   function undo() {
     const edit = graphDraftFields.get(field);
     if (!edit || edit.pending || documentAction || mediaPickerBusy || renderId !== propertyRenderId) return false;
@@ -1204,7 +1244,7 @@ function validBounds(bounds) {
 function draw() {
   ctx.fillStyle = '#080a0c';
   ctx.fillRect(0, 0, SIZE, SIZE);
-  if (frame) ctx.drawImage(frame.image, 0, 0, SIZE, SIZE);
+  if (frame) ctx.drawImage(typedTextPreview?.valid() ? typedTextPreview.image : frame.image, 0, 0, SIZE, SIZE);
 
   if (safeToggle.checked) {
     const area = frame?.safeArea ?? DEFAULT_SAFE_AREA;
