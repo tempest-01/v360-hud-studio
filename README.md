@@ -1,13 +1,12 @@
 # V360 HUD Studio
 
-**0.5.0-rc.1（内部候选）**：关闭编辑器可保留草稿并释放界面；新版登录启动入口可不加载 WebView2。需要额外的传感器权限时，可选择仅为本次采样桥授权，编辑器保持普通权限。实际读数、硬件确认与整体内存必须分别验证。见 [RC1 构建与复核](docs/RC1-REVIEW.md)。
-
+**0.5.0** 支持图形与 JSONC 实时预览、嵌套图层、仪表模板和 4 / 6 / 8 fps 推屏。[查看版本说明和操作指南](docs/0.5.0.md)。
 
 适用于Windows x64 的非官方瓦尔基里水冷屏编辑器和推屏工具。已验证的 V360 型号；同芯片其他屏幕未验证。自 0.5.0-alpha.4 起，项目自有代码按 [MIT + No Capture License 1.1](LICENSE)（MITNC-1.1，源码可用，非 OSI 开源许可）提供。量产图标、Logo 与默认背景另行授权，不在此源码包；源码附带由简单几何生成的中性预设，不影响构建和功能。
 
 ## 使用成品
 
-完整解压一个 Windows x64 便携 ZIP，在同一目录双击 `valkyrie-hud-editor.exe`。除设备和 Windows 的外部前置条件外，不需要再取第二个程序包，也不需要安装 Rust、.NET SDK 或 FFmpeg。软件不会安装驱动、下载依赖或提权。
+完整解压一个 Windows x64 便携 ZIP，在同一目录双击 `valkyrie-hud-editor.exe`。除设备和 Windows 的外部前置条件外，不需要再取第二个程序包，也不需要安装 Rust、.NET SDK 或 FFmpeg。软件不会安装驱动、下载依赖或自动提权。
 
 - **编辑器首次缺 WebView2**：窗口出现前提示，允许自行打开 [微软 WebView2 官网](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) 选择 Windows x64 Evergreen Runtime。
 - **推屏缺系统 USB 驱动或 x64 DLL**：在「连接与设置 → 检查连接」查看设备、接口与 DLL 各自结果。可查看 [libusb-win32 上游历史资料](https://sourceforge.net/projects/libusb-win32/files/libusb-win32-releases/1.2.2.0/)；不能把仅检测到 DLL 当成驱动兼容或实屏写入确认。请勿复制其他机器的系统 DLL。

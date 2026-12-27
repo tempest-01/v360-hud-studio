@@ -61,6 +61,13 @@ class ArchiveChecks(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Bundled-media entry'):
                 gate.scan(archive, 'nested-tar')
 
+    def test_prior_dll_inventory_is_exact(self):
+        old = {'bridge.exe': 'v1', 'dep.dll': 'locked'}
+        gate.check_dll_inventory(old, {'bridge.exe': 'v2', 'dep.dll': 'locked'})
+        for current in ({}, {'dep.dll': 'changed'}, {**old, 'extra.DLL': 'new'}):
+            with self.assertRaisesRegex(ValueError, 'Runtime dependencies changed'):
+                gate.check_dll_inventory(old, current)
+
     def test_detect_unmanifested_payload(self):
         buffer = zip_bytes({'notice.txt': b'notice'}, manifest=True)
         with zipfile.ZipFile(buffer, 'a') as archive:

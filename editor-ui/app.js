@@ -2274,7 +2274,7 @@ let samplingPrivilegePending = false;
 const elevateButton = byId('elevate-bridge');
 let bridgePrompt = false;
 elevateButton?.addEventListener('click', async () => {
-  if (!invoke || bridgePrompt || !sensorLastReport?.available) return;
+  if (!invoke || bridgePrompt || !sensorLastReport?.available || sensorLastReport.bridge_elevated) return;
   bridgePrompt = true; elevateButton.disabled = true;
   const result = byId('bridge-result');
   result.textContent = '等候 Windows 授权，仅针对采样桥…';
@@ -2291,16 +2291,29 @@ async function refreshSamplingPrivilege() {
     samplingPrivilege = ['standard','elevated','unknown'].includes(result) ? result : 'unknown';
   } catch (_) { samplingPrivilege = 'unknown'; }
   finally { samplingPrivilegePending = false; }
-  const messages = {
-    standard: ['（当前普通权限）','普通权限可先采样。部分 CPU、主板、风扇读数可能需要管理员权限，具体以硬件和驱动为准。'],
-    elevated: ['（当前管理员权限）','本程序已在管理员权限下运行；仍不保证所有传感器可读。'],
-    unknown: ['（权限无法确认）','无法确认当前权限。缺少部分读数不等于硬件故障；程序不会自动提权。'],
-  };
-  const [label,message] = messages[samplingPrivilege];
-  if (elevateButton) elevateButton.hidden = samplingPrivilege === "elevated";
-  byId('sampling-privilege').textContent = label;
-  byId('sampling-privilege-message').textContent = message;
+  renderSamplingPrivilege(sensorLastReport);
   showBindingSignal();
+}
+function renderSamplingPrivilege(sensor) {
+  if (!sensor?.available) return;
+  const elevated = sensor.running && sensor.bridge_elevated;
+  const editor = ({standard:'普通权限', elevated:'管理员权限'})[samplingPrivilege] || '权限待确认';
+  const bridge = !sensor.running ? '未运行' : elevated ? '管理员权限' : editor;
+  byId('sampling-privilege').textContent = '（采样桥 · ' + bridge + '）';
+  byId('sampling-privilege-message').textContent = '编辑器 · ' + editor + '。' +
+    (elevated ? '本次采样桥已单独授权。' :
+     samplingPrivilege === 'elevated' ? '采样桥随编辑器使用管理员权限。' :
+     '部分 CPU、主板或风扇读数可能需要管理员权限。');
+  if (elevateButton) elevateButton.hidden = Boolean(elevated || samplingPrivilege === 'elevated');
+  const result = byId('bridge-result');
+  if (!result || bridgePrompt) return;
+  if (elevated) {
+    result.dataset.session = 'active';
+    result.textContent = sensor.message;
+  } else if (result.dataset.session) {
+    delete result.dataset.session;
+    result.textContent = '';
+  }
 }
 let lastPawnioCheck = 0;
 const PAWNIO_LABELS = {
@@ -2519,6 +2532,7 @@ function showSensorStatus(sensor) {
     return;
   }
   if (!lastPawnioCheck) void refreshPawnio();
+  renderSamplingPrivilege(sensor);
   if (!samplingPrivilege) void refreshSamplingPrivilege();
   if (!['live','empty','waiting'].includes(sensor.phase) && catalogReport?.phase !== sensor.phase) clearCatalog(sensor.phase);
   else if (sensor.phase === 'waiting' && sensorPreviousPhase !== 'waiting') clearCatalog('waiting');

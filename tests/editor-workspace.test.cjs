@@ -224,7 +224,17 @@ test('workspace layout and workflow in a real Chromium page with simulated Tauri
     await until(async () => (await footer()).includes('预览已更新'), 'valid draft restores normal status');
     await viewport(1600, 930);
     await evaluate('document.getElementById("stream-settings").open=true');
-    await until(() => evaluate('document.getElementById("sampling-privilege").textContent.includes("普通权限")'), 'own privilege is advisory on the self-use profile');
+    await until(() => evaluate('document.getElementById("sampling-privilege-message").textContent.includes("普通权限")'), 'editor stays standard');
+    const states = await evaluate(`(() => {
+      const snapshot = (running, elevated) => {
+        renderSamplingPrivilege({available:true,running,bridge_elevated:elevated,message:'读数正常'});
+        return [byId('sampling-privilege').textContent,byId('elevate-bridge').hidden,byId('bridge-result').textContent];
+      };
+      const result = [snapshot(true,false), snapshot(true,true), snapshot(false,false)];
+      renderSamplingPrivilege(sensorLastReport);
+      return result;
+    })()`);
+    assert.deepEqual(states, [['（采样桥 · 普通权限）',false,''],['（采样桥 · 管理员权限）',true,'读数正常'],['（采样桥 · 未运行）',false,'']]);
     assert.ok((await evaluate('document.getElementById("sampling-privilege-message").textContent')).includes('部分'));
     assert.equal(await evaluate('hudFixture.calls.some(r=>r.command.includes("elevate") || r.command.includes("run_as"))'), false);
     const driver = () => evaluate('document.getElementById("pawnio-status").textContent');

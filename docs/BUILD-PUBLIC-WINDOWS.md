@@ -47,3 +47,13 @@ For an isolated local preview, use PowerShell from the project's root:
 
 No step above installs drivers, enables startup, raises privileges, or starts
 hardware monitoring or pushes a V360 display.
+
+## 0.5.0 companion assembly
+
+Run `packaging/assemble-review-archives.ps1` from the neutral checkout. Pass the
+new portable ZIP as `-PackageZip`, the corresponding sensor source ZIP as
+`-BridgeSourceZip`, and the unmodified 0.4.0 Third-Party-Sources-and-Notices
+ZIP as `-PriorCompanion`. Use a fresh `-OutputDirectory` under target.
+The 0.4.0 input is pinned by SHA-256. Its DLL inventory must match the new
+runtime before reusing third-party materials. The bridge source and runtime
+fingerprints are replaced with the exact 0.5.0 versions.

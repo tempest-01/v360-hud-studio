@@ -24,6 +24,7 @@ PRIVATE = {'data', '.git', 'target', 'dist'}
 ZIP_MAGIC = (b'PK\x03\x04', b'PK\x05\x06')
 MAX_ARCHIVE_MEMBER = 128 * 1024 * 1024
 PIN = '83d5ec66181f26b88526eeda896fc6629939c877f2e2c40d6e27e8caa154546b'
+PUBLIC_040_PIN = '09305f77924fd6837bb4abb64016f91e8cef9adfa6c1b7ca7959605c3a789bd5'
 BRIDGE_PROOF = 'runtime/sensor-review/BUILD-PROOF.json'
 BRIDGE_SOURCE = 'compliance/source/bridge-build/independent-sensor-source.zip'
 RUNTIME_LOCK = 'compliance/provenance/MATCHING-PRODUCT-RUNTIME.json'
@@ -214,8 +215,16 @@ def bridge_sha256(product):
         raise ValueError('Independent sensor bridge review boundary unexpected')
     return proof['source_companion_sha256'].lower()
 
+def check_dll_inventory(old, current):
+    def dependencies(lock):
+        return {k: v for k, v in lock.items() if k.lower().endswith('.dll')}
+    if dependencies(old) != dependencies(current):
+        raise ValueError('Runtime dependencies changed since 0.4.0; review matching sources')
+
+
 def rebuild(prior, product, bridge_sources, output):
-    if digest_file(prior) != PIN:
+    predecessor = digest_file(prior)
+    if predecessor not in (PIN, PUBLIC_040_PIN):
         raise ValueError('Third-party source input differs from reviewed predecessor')
     manifest, _ = verify(product, require_manifest=True)
     verify(bridge_sources)
@@ -225,7 +234,14 @@ def rebuild(prior, product, bridge_sources, output):
     with zipfile.ZipFile(prior) as archive:
         entries = zip_entries(archive)
         manifest_entries(archive, entries, required=True)
-        if EXACT_OMIT - entries.keys():
+        if predecessor == PUBLIC_040_PIN:
+            # This release already removed the old media payload. Retain only
+            # the same third-party runtime set, replacing our own executables.
+            require_sources(entries)
+            old = json.loads(archive.read(RUNTIME_LOCK))
+            current = product_runtime(manifest)
+            check_dll_inventory(old, current)
+        elif EXACT_OMIT - entries.keys():
             raise ValueError('Reviewed media-specific entries are missing from predecessor')
         ignored = EXACT_OMIT | {'MANIFEST.tsv', README, RUNTIME_LOCK}
         payload = {name: archive.read(entry) for name, entry in entries.items()
