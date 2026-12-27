@@ -1,4 +1,4 @@
-# V360 HUD Studio
+# Valkyrie Halo
 
 **0.5.0** 支持图形与 JSONC 实时预览、嵌套图层、仪表模板和 4 / 6 / 8 fps 推屏。[查看版本说明和操作指南](docs/0.5.0.md)。
 
